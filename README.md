@@ -80,13 +80,14 @@ DATABASE_URL="postgresql://gym:gym@localhost:5432/gym_test?schema=public" npx pr
 npm test
 ```
 
-35 tests: pure business rules (pricing, commission, 12-hour cancellation,
+43 tests: pure business rules (pricing, commission, 12-hour cancellation,
 renewal, expiry) and API integration (auth/CSRF/RBAC, partial-payment
 activation, attendance rules, full PT cycle to commission and payout,
 double-booking, capacity, ownership, public signup, sandbox
 checkout/webhook HMAC + idempotency, email outbox, renewal reminders,
 QR scan, class waitlist promotion, freeze/transfer/family/installments,
-PT slots, audit trail).
+PT slots, audit trail, honest forgot-password delivery status, member
+personal-data purge, aggregated revenue/class reports).
 
 ## Project structure
 
@@ -107,6 +108,17 @@ classes with waitlist, QR check-in/out, membership freeze/transfer/family
 plans/installments, renewal reminders with WhatsApp links, PT availability
 slots, and an audit trail on sensitive actions. Display dates are
 DD/MM/YYYY (Africa/Cairo).
+
+The seed contains no real personal data — only the demo
+`@ironhouse.local` accounts above and `010000000NN` placeholder phones.
+An admin can purge a member's personal data with
+`DELETE /api/v1/admin/members/:id`: hard delete when there is no real
+financial history (sandbox payments don't count), otherwise anonymize
+and suspend while keeping the financial records; sessions, reset
+tokens, notifications and email-outbox rows for that member are always
+removed. Forgot-password returns the actual delivery status
+(`SENT` / `QUEUED_NO_PROVIDER` / `FAILED` / `NOT_SENT`) — it never
+claims an email was sent when no provider is configured.
 
 Online payment is a **sandbox**: checkout creates a PENDING payment and a
 webhook (HMAC-signed when `PAYMENT_WEBHOOK_SECRET` is set) or the demo

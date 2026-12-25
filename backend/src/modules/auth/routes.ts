@@ -16,6 +16,7 @@ import {
 import { validate } from '../../middleware/validate';
 import {
   clearLoginFailures,
+  forgotPasswordRateLimit,
   loginRateLimit,
   recordLoginFailure,
   signupRateLimit,
@@ -102,11 +103,16 @@ const forgotSchema = z.object({ email: z.string().email() }).strict();
 
 authRouter.post(
   '/forgot-password',
+  forgotPasswordRateLimit,
   validate(forgotSchema),
   asyncHandler(async (req, res) => {
     const { email } = req.body as z.infer<typeof forgotSchema>;
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     let devToken: string | undefined;
+    // الرد بيقول الحقيقة صراحةً: الإيميل اتبعت فعلًا ولا اتخزن في الـoutbox
+    // عشان مفيش مزوّد إيميل مهيأ، ولا مفيش حساب أصلًا. مفيش وعد كاذب
+    // بـ«تم الإرسال» لما مفيش إرسال حصل (docs/API-CONTRACT.md).
+    let status: 'SENT' | 'QUEUED_NO_PROVIDER' | 'FAILED' | 'NOT_SENT' = 'NOT_SENT';
     if (user) {
       const token = newToken();
       await prisma.passwordResetToken.create({
@@ -117,7 +123,7 @@ authRouter.post(
         },
       });
       // رابط حقيقي على APP_URL — بيتبعت Resend أو يتسجل في الـoutbox
-      await sendEmail({
+      const result = await sendEmail({
         to: user.email,
         userId: user.id,
         subject: 'Reset your IRON HOUSE password',
@@ -126,10 +132,28 @@ authRouter.post(
           `${config.appUrl}/reset-password?token=${token}\n\n` +
           'If you did not ask for this, ignore this email.\n\nIRON HOUSE',
       });
+      status = result.status;
       if (config.nodeEnv === 'test') devToken = token;
     }
-    // دايمًا نجاح — عشان محدش يعرف الإيميل مسجل ولا لا
-    return res.json({ ok: true, ...(devToken ? { resetToken: devToken } : {}) });
+    const message =
+      status === 'SENT'
+        ? 'A password reset email was sent. Check your inbox.'
+        : status === 'QUEUED_NO_PROVIDER'
+          ? 'Email sending is not configured on this server, so no email was sent. ' +
+            'The reset link was stored in the email outbox only. Please contact the gym to reset your password.'
+          : status === 'FAILED'
+            ? 'The password reset email could not be sent. Please contact the gym to reset your password.'
+            : 'No account exists with this email, so no email was sent.';
+    return res.json({
+      ok: true,
+      emailSent: status === 'SENT',
+      emailDelivery: {
+        status,
+        providerConfigured: Boolean(config.resendApiKey),
+        message,
+      },
+      ...(devToken ? { resetToken: devToken } : {}),
+    });
   }),
 );
 

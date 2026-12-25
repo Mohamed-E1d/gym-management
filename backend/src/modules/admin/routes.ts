@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
@@ -143,6 +144,93 @@ adminRouter.post(
     });
     await audit(req.user!.id, 'TRAINER_ASSIGNED', 'user', member.id, req.body);
     return res.json({ data: publicUser(member) });
+  }),
+);
+
+// حذف بيانات عضو الشخصية نهائيًا (طلب حذف / تنظيف حسابات تجريبية):
+// - لو مفيش سجل مالي حقيقي (دفعات مكتملة غير sandbox أو عمولات مدربين)
+//   الصف بيتمسح خالص وكل المرتبط بيه بيتمسح cascade.
+// - لو فيه سجل مالي حقيقي، السجل المالي بيبقى لكن من غير أي بيانات
+//   شخصية: الاسم/الإيميل/التليفون/تاريخ الميلاد/QR/كلمة المرور بتتبدل
+//   بقيم مجهولة والحساب بيتوقف — الفلوس تفضل قابلة للمراجعة.
+// في الحالتين: الجلسات وتوكنات الاستعادة والإشعارات بتتمسح، وصفوف
+// email_outbox اللي راحت لإيميل العضو (فيها رابط استعادة بتوكن صريح)
+// بتتمسح، وبيانات الـaudit القديمة الخاصة بالعضو بتتفرّغ. الـaudit
+// نفسه بيسجل عملية الحذف وطريقتها بس، من غير أي بيانات شخصية.
+adminRouter.delete(
+  '/members/:id',
+  asyncHandler(async (req, res) => {
+    const member = await prisma.user.findFirst({
+      where: { id: req.params.id, role: 'MEMBER' },
+    });
+    if (!member) throw notFound('Member');
+
+    const mode = await prisma.$transaction(async (tx) => {
+      const [realPayments, commissions] = await Promise.all([
+        tx.payment.count({
+          where: {
+            status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] },
+            AND: [
+              // دفعات الـsandbox فلوس تجريبية مش سجل مالي حقيقي.
+              // provider=null (كاش/كارت عند الأدمن) سجل حقيقي — وNOT
+              // لوحدها كانت هتستبعده لأن NOT (NULL = 'sandbox') = NULL.
+              { OR: [{ provider: null }, { provider: { not: 'sandbox' } }] },
+              {
+                OR: [
+                  { membership: { memberId: member.id } },
+                  { ptEnrollment: { memberId: member.id } },
+                ],
+              },
+            ],
+          },
+        }),
+        tx.trainerCommission.count({ where: { session: { memberId: member.id } } }),
+      ]);
+
+      await tx.emailOutbox.deleteMany({
+        where: {
+          OR: [
+            { userId: member.id },
+            { to: { equals: member.email, mode: 'insensitive' } },
+          ],
+        },
+      });
+      // تفريغ أي بيانات شخصية اتسجلت في audit قديم (مثلًا تعديل تليفون)
+      await tx.auditLog.updateMany({
+        where: { entity: 'user', entityId: member.id },
+        data: { before: Prisma.DbNull, after: Prisma.DbNull },
+      });
+
+      let result: 'DELETED' | 'ANONYMIZED';
+      if (realPayments === 0 && commissions === 0) {
+        // cascade: عضويات/PT/حضور/حجوزات/جلسات/توكنات/إشعارات
+        await tx.user.delete({ where: { id: member.id } });
+        result = 'DELETED';
+      } else {
+        await tx.session.deleteMany({ where: { userId: member.id } });
+        await tx.passwordResetToken.deleteMany({ where: { userId: member.id } });
+        await tx.notification.deleteMany({ where: { userId: member.id } });
+        await tx.user.update({
+          where: { id: member.id },
+          data: {
+            name: 'Deleted member',
+            email: `deleted-${member.id}@removed.local`,
+            phone: null,
+            dateOfBirth: null,
+            gender: null,
+            assignedTrainerId: null,
+            qrToken: crypto.randomUUID(),
+            passwordHash: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
+            status: 'SUSPENDED',
+          },
+        });
+        result = 'ANONYMIZED';
+      }
+      await audit(req.user!.id, 'MEMBER_PURGED', 'user', member.id, { mode: result }, tx);
+      return result;
+    });
+
+    return res.json({ ok: true, memberId: member.id, mode });
   }),
 );
 
@@ -1069,28 +1157,82 @@ adminRouter.get(
   asyncHandler(async (req, res) => {
     const from = typeof req.query.from === 'string' ? new Date(req.query.from) : new Date(0);
     const to = typeof req.query.to === 'string' ? new Date(req.query.to) : new Date();
-    const payments = await prisma.payment.findMany({
-      where: {
-        paidAt: { gte: from, lte: to },
-        status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] },
-      },
-      include: { refunds: true },
-    });
-    const gross = payments.reduce((s, p) => s.plus(p.amount), new Prisma.Decimal(0));
-    const refunds = payments.reduce(
-      (s, p) => s.plus(p.refunds.reduce((a, r) => a.plus(r.amount), new Prisma.Decimal(0))),
-      new Prisma.Decimal(0),
+    // تجميعات في الداتابيز بدل تحميل كل الدفعات + حلقة N+1 على العضويات
+    // المفتوحة (كانت أبطأ endpoint: ~6 ثواني على الإنتاج). كل الاستعلامات
+    // بتشتغل بالتوازي: 5 round trips بدل 1 + عدد العضويات المفتوحة.
+    const paidWhere: Prisma.PaymentWhereInput = {
+      paidAt: { gte: from, lte: to },
+      status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] },
+    };
+    const [grossAgg, refundAgg, openMemberships, paidByMembership, refundedByMembership] =
+      await Promise.all([
+        prisma.payment.aggregate({ where: paidWhere, _sum: { amount: true }, _count: true }),
+        prisma.refund.aggregate({
+          where: { payment: paidWhere },
+          _sum: { amount: true },
+        }),
+        prisma.membership.findMany({
+          where: { status: { in: ['PENDING_PAYMENT', 'ACTIVE', 'FROZEN'] } },
+          select: { id: true, priceSnapshot: true },
+        }),
+        prisma.payment.groupBy({
+          by: ['membershipId'],
+          where: {
+            membershipId: { not: null },
+            status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] },
+            membership: { status: { in: ['PENDING_PAYMENT', 'ACTIVE', 'FROZEN'] } },
+          },
+          _sum: { amount: true },
+        }),
+        prisma.refund.groupBy({
+          by: ['paymentId'],
+          where: {
+            payment: {
+              membershipId: { not: null },
+              status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] },
+              membership: { status: { in: ['PENDING_PAYMENT', 'ACTIVE', 'FROZEN'] } },
+            },
+          },
+          _sum: { amount: true },
+        }),
+      ]);
+    const gross = grossAgg._sum.amount ?? new Prisma.Decimal(0);
+    const refunds = refundAgg._sum.amount ?? new Prisma.Decimal(0);
+
+    // المستحقات = سعر كل عضوية مفتوحة − (مدفوعها − مسترجعاتها)،
+    // بنفس منطق paidTotal بالضبط لكن من تجميعات جاهزة.
+    const paidMap = new Map(
+      paidByMembership.map((r) => [r.membershipId as string, r._sum.amount ?? new Prisma.Decimal(0)]),
     );
-    const openMemberships = await prisma.membership.findMany({
-      where: { status: { in: ['PENDING_PAYMENT', 'ACTIVE', 'FROZEN'] } },
-    });
+    // المسترجعات متجمعة بالدفعة؛ نربطها بالعضوية عن طريق دفعات العضويات المفتوحة
     let outstanding = new Prisma.Decimal(0);
-    for (const m of openMemberships) {
-      const paid = await prisma.$transaction((tx) => paidTotal(tx, { membershipId: m.id }));
-      const balance = m.priceSnapshot.minus(paid);
-      if (balance.gt(0)) outstanding = outstanding.plus(balance);
+    if (openMemberships.length > 0) {
+      const refundByPayment = new Map(
+        refundedByMembership.map((r) => [r.paymentId, r._sum.amount ?? new Prisma.Decimal(0)]),
+      );
+      const refundedMap = new Map<string, Prisma.Decimal>();
+      if (refundByPayment.size > 0) {
+        const refundedPayments = await prisma.payment.findMany({
+          where: { id: { in: [...refundByPayment.keys()] } },
+          select: { id: true, membershipId: true },
+        });
+        for (const p of refundedPayments) {
+          if (!p.membershipId) continue;
+          const prev = refundedMap.get(p.membershipId) ?? new Prisma.Decimal(0);
+          refundedMap.set(p.membershipId, prev.plus(refundByPayment.get(p.id) ?? 0));
+        }
+      }
+      for (const m of openMemberships) {
+        const paid = (paidMap.get(m.id) ?? new Prisma.Decimal(0)).minus(
+          refundedMap.get(m.id) ?? new Prisma.Decimal(0),
+        );
+        const balance = m.priceSnapshot.minus(paid);
+        if (balance.gt(0)) outstanding = outstanding.plus(balance);
+      }
     }
-    return res.json({ data: { gross, refunds, net: gross.minus(refunds), outstanding, payments: payments.length } });
+    return res.json({
+      data: { gross, refunds, net: gross.minus(refunds), outstanding, payments: grossAgg._count },
+    });
   }),
 );
 
@@ -1117,7 +1259,11 @@ for (const area of ['memberships', 'attendance', 'pt', 'trainers'] as const) {
       const trainers = await prisma.trainerProfile.findMany({
         include: {
           user: { select: { name: true } },
-          commissions: { where: { status: 'PENDING' } },
+          // الحقول اللي التقرير بيحتاجها بس بدل صفوف العمولات كاملة
+          commissions: {
+            where: { status: 'PENDING' },
+            select: { id: true, amount: true, status: true, createdAt: true },
+          },
           _count: { select: { ptEnrollments: true, ptSessions: true } },
         },
       });
@@ -1218,18 +1364,27 @@ adminRouter.get(
       },
       orderBy: { startsAt: 'asc' },
     });
-    const data = await Promise.all(
-      classes.map(async (c) => ({
-        ...c,
-        trainerName: c.trainer.user.name,
-        bookedCount: await prisma.classBooking.count({
-          where: { classId: c.id, status: { in: ['BOOKED', 'ATTENDED'] } },
-        }),
-        waitlistCount: await prisma.classBooking.count({
-          where: { classId: c.id, status: 'WAITLISTED' },
-        }),
-      })),
-    );
+    // عدّادات كل الكلاسات في استعلام groupBy واحد بدل عدّادين لكل كلاس (2N)
+    const counts = classes.length
+      ? await prisma.classBooking.groupBy({
+          by: ['classId', 'status'],
+          where: { classId: { in: classes.map((c) => c.id) } },
+          _count: true,
+        })
+      : [];
+    const countMap = new Map<string, { booked: number; waitlisted: number }>();
+    for (const row of counts) {
+      const entry = countMap.get(row.classId) ?? { booked: 0, waitlisted: 0 };
+      if (row.status === 'BOOKED' || row.status === 'ATTENDED') entry.booked += row._count;
+      if (row.status === 'WAITLISTED') entry.waitlisted += row._count;
+      countMap.set(row.classId, entry);
+    }
+    const data = classes.map((c) => ({
+      ...c,
+      trainerName: c.trainer.user.name,
+      bookedCount: countMap.get(c.id)?.booked ?? 0,
+      waitlistCount: countMap.get(c.id)?.waitlisted ?? 0,
+    }));
     return res.json({ data });
   }),
 );

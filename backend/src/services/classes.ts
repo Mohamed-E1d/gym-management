@@ -7,18 +7,47 @@ import { activeMembershipFor } from './memberships';
 // ويترقى تلقائيًا (مع إشعار) لما حد يلغي.
 
 export async function listClasses(memberId?: string) {
-  const classes = await prisma.groupClass.findMany({
-    where: { isActive: true, startsAt: { gte: new Date() } },
-    include: {
-      trainer: { include: { user: { select: { name: true } } } },
-      bookings: { where: { status: { in: ['BOOKED', 'WAITLISTED', 'ATTENDED'] } } },
-    },
-    orderBy: { startsAt: 'asc' },
-  });
+  // عدّادات مجمعة + حجوزات العضو نفسه بس، بدل تحميل كل حجوزات كل
+  // الكلاسات (صفوف كل الأعضاء) عشان نعدّها في الذاكرة.
+  const [classes, counts, myBookings] = await Promise.all([
+    prisma.groupClass.findMany({
+      where: { isActive: true, startsAt: { gte: new Date() } },
+      include: {
+        trainer: { include: { user: { select: { name: true } } } },
+      },
+      orderBy: { startsAt: 'asc' },
+    }),
+    prisma.classBooking.groupBy({
+      by: ['classId', 'status'],
+      where: {
+        status: { in: ['BOOKED', 'WAITLISTED', 'ATTENDED'] },
+        class: { isActive: true, startsAt: { gte: new Date() } },
+      },
+      _count: true,
+    }),
+    memberId
+      ? prisma.classBooking.findMany({
+          where: {
+            memberId,
+            status: { in: ['BOOKED', 'WAITLISTED', 'ATTENDED'] },
+            class: { isActive: true, startsAt: { gte: new Date() } },
+          },
+          select: { id: true, classId: true, status: true, position: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  const countMap = new Map<string, { booked: number; waitlisted: number }>();
+  for (const row of counts) {
+    const entry = countMap.get(row.classId) ?? { booked: 0, waitlisted: 0 };
+    if (row.status === 'WAITLISTED') entry.waitlisted += row._count;
+    else entry.booked += row._count;
+    countMap.set(row.classId, entry);
+  }
+  const mineMap = new Map(myBookings.map((b) => [b.classId, b]));
   return classes.map((c) => {
-    const bookedCount = c.bookings.filter((b) => b.status !== 'WAITLISTED').length;
-    const waitlistCount = c.bookings.filter((b) => b.status === 'WAITLISTED').length;
-    const mine = memberId ? c.bookings.find((b) => b.memberId === memberId) : undefined;
+    const bookedCount = countMap.get(c.id)?.booked ?? 0;
+    const waitlistCount = countMap.get(c.id)?.waitlisted ?? 0;
+    const mine = memberId ? mineMap.get(c.id) : undefined;
     return {
       id: c.id,
       name: c.name,

@@ -74,10 +74,14 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     if (session.user.status !== 'ACTIVE') throw forbidden('Your account is suspended');
     req.user = session.user;
     req.sessionId = session.id;
-    // تحديث lastSeen من غير ما نعطل الطلب
-    void prisma.session
-      .update({ where: { id: session.id }, data: { lastSeenAt: new Date() } })
-      .catch(() => undefined);
+    // تحديث lastSeen من غير ما نعطل الطلب — وبحد أقصى مرة كل 15 دقيقة
+    // لكل جلسة، بدل كتابة في الداتابيز مع كل request (بتزود زمن كل
+    // endpoint مسجل دخول وبتضغط على قاعدة البيانات من غير فايدة).
+    if (Date.now() - session.lastSeenAt.getTime() > 15 * 60_000) {
+      void prisma.session
+        .update({ where: { id: session.id }, data: { lastSeenAt: new Date() } })
+        .catch(() => undefined);
+    }
     next();
   } catch (err) {
     next(err);

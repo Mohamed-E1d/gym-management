@@ -41,7 +41,7 @@
 | POST | `/auth/login` | public | Rate-limited, lockout after repeated failures |
 | POST | `/auth/logout` | any | Invalidates session |
 | GET | `/auth/me` | any | Current user + role |
-| POST | `/auth/forgot-password` | public | Always returns success (no account enumeration) |
+| POST | `/auth/forgot-password` | public | Rate-limited (5/hour/IP+email). Returns the **actual** delivery status — `emailSent` + `emailDelivery.status` (`SENT` / `QUEUED_NO_PROVIDER` / `FAILED` / `NOT_SENT`), `providerConfigured`, and an explicit message. Never claims an email was sent when it was only stored in the outbox (no provider configured) or no account exists. Trade-off: this reveals whether an email is registered; the rate limit mitigates abuse, and honesty to the member was chosen over silent enumeration protection |
 | POST | `/auth/reset-password` | public | Hashed token, 30 min, single use, kills sessions |
 | POST | `/auth/change-password` | any | Requires current password |
 
@@ -64,6 +64,7 @@ No public registration endpoint. Accounts are created by admin (below).
 | GET/POST | `/admin/members` | List (search/filter/paginate) / create member account |
 | GET/PATCH | `/admin/members/:id` | Detail / edit, suspend, reactivate |
 | POST | `/admin/members/:id/assign-trainer` | Assign/change trainer (audit-logged) |
+| DELETE | `/admin/members/:id` | Purge a member's personal data. Hard-deletes the account when there is no real financial history (sandbox payments don't count); otherwise anonymizes name/email/phone/DOB/QR/password and suspends the account while keeping financial records. Always deletes sessions, reset tokens, notifications and `email_outbox` rows for that email, scrubs prior audit payloads for the member, and audit-logs `MEMBER_PURGED` with the mode only (no personal data). Returns `{ ok, memberId, mode: DELETED \| ANONYMIZED }` |
 
 ### Trainers
 | Method | Path | Notes |

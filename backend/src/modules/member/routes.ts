@@ -8,7 +8,8 @@ import { cairoLocalToUtc, formatDate } from '../../lib/dates';
 import { audit } from '../../lib/audit';
 import { authenticate, authorize, publicUser } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { activeMembershipFor, membershipBalance } from '../../services/memberships';
+import { Prisma } from '@prisma/client';
+import { activeMembershipFor, paidTotalFromPayments } from '../../services/memberships';
 import { createCheckout, processPaymentResult } from '../../services/payments';
 import { bookClass, cancelClassBooking, listClasses } from '../../services/classes';
 import { bookSession, memberCancelSession, remainingCredit } from '../../services/pt';
@@ -67,19 +68,19 @@ memberRouter.get(
       include: { plan: true, payments: { include: { refunds: true } } },
       orderBy: { endDate: 'desc' },
     });
-    // المستحقات ظاهرة دايمًا — خصوصًا مع التقسيط بعد التفعيل
-    const data = await Promise.all(
-      memberships.map(async (m) => {
-        const balance = await prisma.$transaction((tx) => membershipBalance(tx, m.id));
-        return {
-          ...m,
-          paidTotal: balance?.paidTotal,
-          outstanding: balance?.outstanding,
-          startDateDisplay: formatDate(m.startDate),
-          endDateDisplay: formatDate(m.endDate),
-        };
-      }),
-    );
+    // المستحقات ظاهرة دايمًا — خصوصًا مع التقسيط بعد التفعيل.
+    // بتتحسب من الدفعات المحمّلة أصلًا بدل transaction لكل عضوية (N+1).
+    const data = memberships.map((m) => {
+      const paidTotal = paidTotalFromPayments(m.payments);
+      const balance = m.priceSnapshot.minus(paidTotal);
+      return {
+        ...m,
+        paidTotal,
+        outstanding: balance.gt(0) ? balance : new Prisma.Decimal(0),
+        startDateDisplay: formatDate(m.startDate),
+        endDateDisplay: formatDate(m.endDate),
+      };
+    });
     return res.json({ data });
   }),
 );
@@ -114,12 +115,19 @@ memberRouter.get(
       },
       orderBy: { createdAt: 'desc' },
     });
-    const data = await Promise.all(
-      enrollments.map(async (e) => ({
-        ...e,
-        remainingSessions: await prisma.$transaction((tx) => remainingCredit(tx, e.id)),
-      })),
-    );
+    // الرصيد المتبقي لكل الباقات في groupBy واحد بدل transaction لكل باقة
+    const credits = enrollments.length
+      ? await prisma.ptSessionCreditTransaction.groupBy({
+          by: ['enrollmentId'],
+          where: { enrollmentId: { in: enrollments.map((e) => e.id) } },
+          _sum: { delta: true },
+        })
+      : [];
+    const creditMap = new Map(credits.map((c) => [c.enrollmentId, c._sum.delta ?? 0]));
+    const data = enrollments.map((e) => ({
+      ...e,
+      remainingSessions: creditMap.get(e.id) ?? 0,
+    }));
     return res.json({ data });
   }),
 );

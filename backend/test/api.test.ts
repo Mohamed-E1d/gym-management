@@ -284,7 +284,13 @@ describe('personal training cycle', () => {
     let pt = await member.agent.get('/api/v1/member/pt');
     expect(pt.body.data[0].remainingSessions).toBe(3);
 
-    const lateStart = new Date(Date.now() + 2 * 3_600_000);
+    // حصة جوه نافذة الإلغاء المتأخر (<12 ساعة) لكن ما تعديش منتصف ليل
+    // القاهرة، وإلا التوفر (00:00–23:59) يرفضها لما التيست يشتغل بالليل
+    const cairoDay = (d: Date) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d);
+    const lateStart = [2, 4, 6, 8, 10]
+      .map((h) => new Date(Date.now() + h * 3_600_000))
+      .find((d) => cairoDay(d) === cairoDay(new Date(d.getTime() + 3_600_000)))!;
     const late = await member.agent
       .post('/api/v1/member/pt/sessions')
       .set('x-csrf-token', member.csrf)

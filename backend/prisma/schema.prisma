@@ -132,6 +132,7 @@ model User {
   updatedAt            DateTime                     @updatedAt @map("updated_at")
 
   @@index([role, status])
+  @@index([role, createdAt])
   @@index([assignedTrainerId])
   @@map("users")
 }
@@ -201,6 +202,7 @@ model Notification {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([userId, isRead])
+  @@index([userId, createdAt])
   @@map("notifications")
 }
 
@@ -265,6 +267,7 @@ model Membership {
   @@index([memberId, status])
   @@index([planId])
   @@index([endDate])
+  @@index([status, endDate])
   @@map("memberships")
 }
 
@@ -363,6 +366,7 @@ model PtSession {
   updatedAt          DateTime                     @updatedAt @map("updated_at")
 
   @@index([trainerId, startAt])
+  @@index([status, startAt])
   @@index([memberId, status])
   @@index([enrollmentId])
   @@map("pt_sessions")
@@ -429,7 +433,7 @@ model Payment {
   @@index([membershipId])
   @@index([ptEnrollmentId])
   @@index([paidAt])
-  @@index([status])
+  @@index([status, paidAt])
   @@map("payments")
 }
 
@@ -511,6 +515,8 @@ model Attendance {
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
   @@index([memberId, checkInAt])
+  @@index([checkInAt])
+  @@index([checkOutAt, checkInAt])
   @@map("attendance")
 }
 
@@ -573,6 +579,8 @@ model EmailOutbox {
   updatedAt  DateTime    @updatedAt @map("updated_at")
 
   @@index([status, createdAt])
+  @@index([to])
+  @@index([userId])
   @@map("email_outbox")
 }
 

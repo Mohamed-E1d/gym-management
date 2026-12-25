@@ -7,18 +7,34 @@ type Tx = Prisma.TransactionClient;
 
 // المدفوع فعليًا = مجموع الدفعات المكتملة − مجموع المسترجعات.
 // الدفعات PENDING/FAILED (أونلاين لسه ما اكتملش) ما تتحسبش أبدًا.
+export const PAID_STATUSES = ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] as const;
+
+// نفس الحساب من دفعات محمّلة أصلًا (من غير استعلامات إضافية لكل صف)
+export function paidTotalFromPayments(
+  payments: { amount: Prisma.Decimal; status: string; refunds: { amount: Prisma.Decimal }[] }[],
+): Prisma.Decimal {
+  return payments
+    .filter((p) => (PAID_STATUSES as readonly string[]).includes(p.status))
+    .reduce((sum, p) => {
+      const refunded = p.refunds.reduce((s, r) => s.plus(r.amount), new Prisma.Decimal(0));
+      return sum.plus(p.amount).minus(refunded);
+    }, new Prisma.Decimal(0));
+}
+
 export async function paidTotal(
   tx: Tx,
   target: { membershipId?: string; ptEnrollmentId?: string },
 ): Promise<Prisma.Decimal> {
-  const payments = await tx.payment.findMany({
-    where: { ...target, status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
-    include: { refunds: true },
+  // تجميعان في الداتابيز بدل تحميل كل الدفعات والمسترجعات في الذاكرة
+  const where = { ...target, status: { in: [...PAID_STATUSES] } };
+  const payments = await tx.payment.aggregate({ where, _sum: { amount: true } });
+  const refunds = await tx.refund.aggregate({
+    where: { payment: where },
+    _sum: { amount: true },
   });
-  return payments.reduce((sum, p) => {
-    const refunded = p.refunds.reduce((s, r) => s.plus(r.amount), new Prisma.Decimal(0));
-    return sum.plus(p.amount).minus(refunded);
-  }, new Prisma.Decimal(0));
+  return (payments._sum.amount ?? new Prisma.Decimal(0)).minus(
+    refunds._sum.amount ?? new Prisma.Decimal(0),
+  );
 }
 
 // قاعدة التفعيل: السداد الكامل، أو — في التقسيط — سداد القسط الأول

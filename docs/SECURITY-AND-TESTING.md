@@ -15,8 +15,12 @@
 - Production frontend proxies `/api/*` to the backend (Vercel rewrite) so
   cookies are same-origin.
 - Password reset: hashed token, 30-minute expiry, single use, invalidates
-  all existing sessions. Forgot-password always returns success (no
-  account enumeration).
+  all existing sessions. Forgot-password returns the actual delivery
+  status (`SENT` / `QUEUED_NO_PROVIDER` / `FAILED` / `NOT_SENT`) and
+  never claims an email was sent when no provider is configured — the
+  member is told to contact the gym instead of waiting for an email that
+  will not arrive. This reveals whether an email is registered, so the
+  endpoint is rate-limited (5/hour/IP+email).
 - Login rate limiting + temporary lockout after repeated failures.
 
 ## 2. Authorization
@@ -52,7 +56,16 @@
 - Backups: `pg_dump` weekly and before large migrations, restore tested,
   never committed to a public repository.
 - Demo seed accounts use clearly-labelled demo credentials, documented in
-  the README for reviewers, and are separate from any real data.
+  the README for reviewers, and are separate from any real data. The seed
+  contains no real personal data (demo `@ironhouse.local` accounts and
+  `010000000NN` placeholder phones only).
+- **Member personal-data purge** (`DELETE /admin/members/:id`, admin +
+  CSRF): hard-deletes members with no real financial history (sandbox
+  payments excluded), anonymizes members with real payments/commissions
+  while preserving the financial records, and in both cases removes
+  sessions, reset tokens, notifications, `email_outbox` rows addressed
+  to the member (they can contain live reset links), and personal data
+  in prior audit payloads. The purge itself is audit-logged by mode only.
 
 ## 5. Testing strategy
 
