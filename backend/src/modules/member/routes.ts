@@ -4,15 +4,21 @@ import { prisma } from '../../prisma';
 import { asyncHandler } from '../../lib/http';
 import { ApiError, forbidden, notFound } from '../../lib/errors';
 import { config } from '../../config';
-import { cairoLocalToUtc, formatDate } from '../../lib/dates';
+import { formatDate } from '../../lib/dates';
 import { audit } from '../../lib/audit';
 import { authenticate, authorize, publicUser } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { Prisma } from '@prisma/client';
 import { activeMembershipFor, paidTotalFromPayments } from '../../services/memberships';
-import { createCheckout, processPaymentResult } from '../../services/payments';
-import { bookClass, cancelClassBooking, listClasses } from '../../services/classes';
-import { bookSession, memberCancelSession, remainingCredit } from '../../services/pt';
+import {
+  buildReceipt,
+  createCheckout,
+  paymentInclude,
+  processPaymentResult,
+  withPaymentStatement,
+} from '../../services/payments';
+import { bookClass, cancelClassBooking, listClasses, listMyClasses, myClassBooking } from '../../services/classes';
+import { bookSession, listTrainerSlots, memberCancelSession, remainingCredit, rescheduleSession } from '../../services/pt';
 import { createMembershipFor, createPtEnrollmentFor } from '../admin/routes';
 
 export const memberRouter = Router();
@@ -181,11 +187,37 @@ memberRouter.post(
 memberRouter.get(
   '/pt/sessions',
   asyncHandler(async (req, res) => {
-    const data = await prisma.ptSession.findMany({
-      where: { memberId: req.user!.id },
-      include: { trainer: { include: { user: { select: { name: true } } } } },
-      orderBy: { startAt: 'asc' },
+    const scope = typeof req.query.scope === 'string' ? req.query.scope : 'all';
+    if (!['all', 'upcoming', 'past'].includes(scope)) {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'scope must be all, upcoming, or past');
+    }
+    if (
+      typeof req.query.status === 'string'
+      && !['BOOKED', 'COMPLETED', 'CANCELLED', 'LATE_CANCELLED', 'NO_SHOW'].includes(req.query.status)
+    ) {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Invalid PT session status filter');
+    }
+    const now = new Date();
+    const rows = await prisma.ptSession.findMany({
+      where: {
+        memberId: req.user!.id,
+        ...(typeof req.query.status === 'string'
+          ? { status: req.query.status as Prisma.EnumPtSessionStatusFilter['equals'] }
+          : {}),
+        ...(scope === 'upcoming' ? { startAt: { gte: now } } : {}),
+        ...(scope === 'past' ? { startAt: { lt: now } } : {}),
+      },
+      include: {
+        trainer: { include: { user: { select: { id: true, name: true } } } },
+        enrollment: { include: { package: true } },
+      },
+      orderBy: { startAt: scope === 'past' ? 'desc' : 'asc' },
     });
+    const data = rows.map((row) => ({
+      ...row,
+      trainerName: row.trainer.user.name,
+      packageName: row.enrollment.package.name,
+    }));
     return res.json({ data });
   }),
 );
@@ -215,12 +247,9 @@ memberRouter.post(
   '/pt/sessions/:id/reschedule',
   validate(z.object({ startAt: z.string().datetime() }).strict()),
   asyncHandler(async (req, res) => {
-    const old = await prisma.ptSession.findUnique({ where: { id: req.params.id } });
-    if (!old) throw notFound('Session');
-    if (old.memberId !== req.user!.id) throw forbidden();
-    // إلغاء + حجز جديد بنفس قواعد سياسة الـ12 ساعة
-    await memberCancelSession(old.id, req.user!.id, 'Rescheduled');
-    const session = await bookSession(req.user!.id, old.enrollmentId, new Date(req.body.startAt));
+    const session = await rescheduleSession(
+      req.params.id, req.user!.id, new Date(req.body.startAt),
+    );
     return res.status(201).json({ data: session });
   }),
 );
@@ -239,17 +268,32 @@ memberRouter.get(
 memberRouter.get(
   '/payments',
   asyncHandler(async (req, res) => {
-    const data = await prisma.payment.findMany({
+    const rows = await prisma.payment.findMany({
       where: {
         OR: [
           { membership: { memberId: req.user!.id } },
           { ptEnrollment: { memberId: req.user!.id } },
         ],
       },
-      include: { refunds: true },
+      include: paymentInclude,
       orderBy: { paidAt: 'desc' },
     });
-    return res.json({ data });
+    return res.json({ data: rows.map(withPaymentStatement) });
+  }),
+);
+
+memberRouter.get(
+  '/payments/:id/receipt',
+  asyncHandler(async (req, res) => {
+    if (!z.string().uuid().safeParse(req.params.id).success) throw notFound('Payment');
+    const payment = await prisma.payment.findUnique({
+      where: { id: req.params.id },
+      include: { membership: true, ptEnrollment: true },
+    });
+    if (!payment) throw notFound('Payment');
+    const ownerId = payment.membership?.memberId ?? payment.ptEnrollment?.memberId;
+    if (ownerId !== req.user!.id) throw forbidden();
+    return res.json({ data: await buildReceipt(payment.id) });
   }),
 );
 
@@ -324,6 +368,30 @@ memberRouter.get(
   asyncHandler(async (req, res) => res.json({ data: await listClasses(req.user!.id) })),
 );
 
+// كلاساتي وحالة حجز كلاس معين — قبل /classes/:id عشان my ما تتاخدش id.
+memberRouter.get(
+  '/classes/my',
+  asyncHandler(async (req, res) => {
+    const scope = typeof req.query.scope === 'string' ? req.query.scope : 'upcoming';
+    if (!['upcoming', 'past', 'all'].includes(scope)) {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'scope must be upcoming, past, or all');
+    }
+    const data = await listMyClasses(req.user!.id, {
+      scope: scope as 'upcoming' | 'past' | 'all',
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    });
+    return res.json({ data });
+  }),
+);
+
+memberRouter.get(
+  '/classes/:id/booking',
+  asyncHandler(async (req, res) => {
+    const result = await myClassBooking(req.user!.id, req.params.id);
+    return res.json({ data: result.booking, ...result });
+  }),
+);
+
 memberRouter.post(
   '/classes/:id/book',
   asyncHandler(async (req, res) => {
@@ -335,57 +403,51 @@ memberRouter.post(
 memberRouter.post(
   '/classes/:id/cancel',
   asyncHandler(async (req, res) => {
-    const { booking } = await cancelClassBooking(req.user!.id, req.params.id);
-    return res.json({ data: booking });
+    const { booking, waitlistPromoted } = await cancelClassBooking(req.user!.id, req.params.id);
+    return res.json({ data: booking, waitlistPromoted });
+  }),
+);
+
+memberRouter.delete(
+  '/classes/:id/booking',
+  asyncHandler(async (req, res) => {
+    const { booking, waitlistPromoted } = await cancelClassBooking(req.user!.id, req.params.id);
+    return res.json({ data: booking, waitlistPromoted });
   }),
 );
 
 // ---------- PT availability slots ----------
-// مواعيد متاحة في يوم معين: نوافذ توفر المدرب ناقص الحصص المحجوزة،
-// حصص 60 دقيقة بتبدأ كل ساعة من بداية النافذة (توقيت القاهرة).
+// العقد: data مصفوفة slots مباشرة (الفرونت بيقراها كده)، ومعاها
+// slots/date/trainer كـmetadata. كل slot فيه available وسبب الرفض.
 memberRouter.get(
   '/pt/trainers/:trainerId/slots',
   asyncHandler(async (req, res) => {
     const date = typeof req.query.date === 'string' ? req.query.date : '';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      throw new ApiError(422, 'VALIDATION_ERROR', 'Query param date must be YYYY-MM-DD');
-    }
-    const trainer = await prisma.trainerProfile.findUnique({
-      where: { userId: req.params.trainerId },
-    });
-    if (!trainer) throw notFound('Trainer');
-    const [y, m, d] = date.split('-').map(Number);
-    const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-    const windows = await prisma.trainerAvailability.findMany({
-      where: { trainerId: req.params.trainerId, weekday },
-      orderBy: { startTime: 'asc' },
-    });
-    const dayStart = cairoLocalToUtc(date, '00:00');
-    const dayEnd = new Date(dayStart.getTime() + 86_400_000);
-    const booked = await prisma.ptSession.findMany({
-      where: {
-        trainerId: req.params.trainerId,
-        status: 'BOOKED',
-        startAt: { lt: dayEnd },
-        endAt: { gt: dayStart },
-      },
-      select: { startAt: true, endAt: true },
-    });
-    const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-    const toTime = (mins: number) =>
-      `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
-    const slots = [];
-    for (const w of windows) {
-      for (let start = toMinutes(w.startTime); start + 60 <= toMinutes(w.endTime); start += 60) {
-        const startAt = cairoLocalToUtc(date, toTime(start));
-        const endAt = new Date(startAt.getTime() + 3_600_000);
-        if (startAt <= new Date()) continue;
-        const taken = booked.some((b) => b.startAt < endAt && b.endAt > startAt);
-        if (!taken) {
-          slots.push({ startAt, endAt, startTime: toTime(start), endTime: toTime(start + 60) });
-        }
+    let durationMinutes = req.query.durationMinutes === undefined
+      ? undefined
+      : Number(req.query.durationMinutes);
+    if (typeof req.query.enrollmentId === 'string') {
+      if (!z.string().uuid().safeParse(req.query.enrollmentId).success) {
+        throw notFound('PT enrollment');
       }
+      const enrollment = await prisma.ptEnrollment.findUnique({
+        where: { id: req.query.enrollmentId },
+        include: { package: true },
+      });
+      if (!enrollment) throw notFound('PT enrollment');
+      if (enrollment.memberId !== req.user!.id) throw forbidden();
+      if (enrollment.trainerId !== req.params.trainerId) {
+        throw new ApiError(409, 'PT_TRAINER_MISMATCH', 'This enrollment belongs to a different trainer');
+      }
+      durationMinutes = durationMinutes ?? enrollment.package.durationMinutes;
     }
-    return res.json({ data: { date, dateDisplay: formatDate(dayStart), slots } });
+    const result = await listTrainerSlots({
+      trainerId: req.params.trainerId,
+      date,
+      durationMinutes,
+      memberId: req.user!.id,
+      availableOnly: req.query.availableOnly === 'true',
+    });
+    return res.json({ ...result, data: result.slots });
   }),
 );

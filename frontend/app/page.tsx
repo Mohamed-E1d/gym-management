@@ -13,7 +13,7 @@ import { formatMoney } from '@/lib/format';
 export default function HomePage() {
   const { t } = useLocale();
   return (
-    <div className="bg-[#0b0d10] text-white">
+    <div className="overflow-x-clip bg-[#0b0d10] text-white">
       <PublicNav overlay />
       <main>
         <section className="relative overflow-hidden">
@@ -35,7 +35,8 @@ export default function HomePage() {
                 <Link href="/signup" className="btn-skew inline-flex min-h-[52px] items-center bg-[#ff6b1a] px-[30px] font-black tracking-wide text-[#16100b] rtl:tracking-normal">
                   {t('home.startFor', { price: formatMoney(500) })}
                 </Link>
-                <Link href="#classes" className="btn-skew inline-flex min-h-[52px] items-center border-2 border-white/85 px-7 font-extrabold text-white">
+                {/* من غير btn-skew: القص بياكل جوانب البوردر وبيبان مكسور */}
+                <Link href="#classes" className="inline-flex min-h-[52px] items-center border-2 border-white/85 bg-black/25 px-7 font-extrabold text-white backdrop-blur-sm">
                   {t('home.seeClasses')}
                 </Link>
               </div>
@@ -59,7 +60,7 @@ export default function HomePage() {
         <section className="px-5 py-16 sm:px-8 lg:px-14 lg:py-20">
           <Reveal>
             <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
-              <h2 className="cond text-[42px] font-black uppercase leading-[.95] sm:text-[54px]">
+              <h2 className="cond text-[42px] font-black uppercase leading-[.95] rtl:leading-[1.3] sm:text-[54px]">
                 {t('home.coachesTitle1')}<br /><span className="text-[#ff6b1a]">{t('home.coachesTitle2')}</span>
               </h2>
               <p className="max-w-sm leading-relaxed text-slate-400">{t('home.coachesText')}</p>
@@ -85,8 +86,8 @@ export default function HomePage() {
             </div>
             <div className="px-5 py-14 sm:px-8 lg:px-14 lg:py-16">
               <Reveal>
-                <p className="text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a]">{t('nav.personalTraining')}</p>
-                <h2 className="cond mt-2 text-[42px] font-black uppercase leading-[.95]">{t('home.ptTitle')}</h2>
+                <p className="text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a] rtl:tracking-normal">{t('nav.personalTraining')}</p>
+                <h2 className="cond mt-2 text-[42px] font-black uppercase leading-[.95] rtl:leading-[1.3]">{t('home.ptTitle')}</h2>
                 <p className="mb-8 mt-3 max-w-xl leading-relaxed text-slate-300">{t('home.ptText')}</p>
               </Reveal>
               <PtPackagesSection dark />
@@ -101,7 +102,7 @@ export default function HomePage() {
           <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,6,8,.95),rgba(5,6,8,.65)_55%,transparent)] rtl:bg-[linear-gradient(270deg,rgba(5,6,8,.95),rgba(5,6,8,.65)_55%,transparent)]" aria-hidden />
           <div className="relative px-5 py-16 sm:px-8 lg:px-14 lg:py-24">
             <Reveal>
-              <h2 className="cond max-w-xl text-[42px] font-black uppercase leading-[.95] sm:text-[54px]">{t('home.visitTitle')}</h2>
+              <h2 className="cond max-w-xl text-[42px] font-black uppercase leading-[.95] rtl:leading-[1.3] sm:text-[54px]">{t('home.visitTitle')}</h2>
               <p className="mt-4 flex items-center gap-2 font-semibold text-white/85"><MapPin size={18} className="text-[#ff6b1a]" aria-hidden />{t('home.address')}</p>
               <p className="mt-1 flex items-center gap-2 font-semibold text-white/85"><Clock size={18} className="text-[#ff6b1a]" aria-hidden />{t('home.hours')}</p>
               <div className="mt-8 flex flex-wrap gap-3">

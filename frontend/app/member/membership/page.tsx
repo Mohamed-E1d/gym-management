@@ -13,9 +13,11 @@ import { useApi } from '@/lib/use-api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
 import { isolate, dataName } from '@/components/display';
+import { Banner, dashError, daysLeftText, membershipState, useTxt } from '@/components/dashboard-shared';
 
 export default function MembershipPage() {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const x = useTxt();
   const router = useRouter();
   const [payingId, setPayingId] = useState('');
   const memberships = useApi<{ data: any[] }>('/api/v1/member/membership');
@@ -48,7 +50,15 @@ export default function MembershipPage() {
       body: JSON.stringify({ planId }),
     });
     const membershipId = res.data?.id ?? res.id;
-    if (membershipId) { router.push(await startCheckout({ membershipId })); return; }
+    if (membershipId) {
+      try { router.push(await startCheckout({ membershipId })); return; }
+      catch {
+        setNotice(x('طلب التجديد اتعمل ولسه مستني الدفع — ادفعه من الشريط اللي فوق أو من صفحة المدفوعات، والعضوية هتتفعل بعد الدفع.',
+          'Renewal requested and awaiting payment — pay it from the banner above or the Payments page; the membership activates after payment.'));
+        await memberships.reload();
+        return;
+      }
+    }
     setNotice(t('app.plan_requested_you_can_pay_816cb6'));
     await memberships.reload();
   }
@@ -56,7 +66,10 @@ export default function MembershipPage() {
   const columns = [
     { label: t('app.plan_0b6cbd'), render: (r: any) => dataName(t, r.plan.name) },
     { label: t('app.start_a6122a'), render: (r: any) => <bdi dir="ltr">{formatDate(r.startDate)}</bdi> },
-    { label: t('app.end_87557f'), render: (r: any) => <bdi dir="ltr">{formatDate(r.endDate)}</bdi> },
+    { label: t('app.end_87557f'), render: (r: any) => (
+      <span><bdi dir="ltr">{formatDate(r.endDate)}</bdi>
+        <span className="block text-xs text-muted">{daysLeftText(locale, r.endDate)}</span></span>
+    ) },
     { label: t('app.price_360114'), render: (r: any) => <bdi dir="ltr">{formatMoney(r.priceSnapshot)}</bdi> },
     { label: t('app.installments_ba5376'), render: (r: any) => r.installmentCount > 1 ? <bdi dir="ltr">{`${r.installmentCount} × ${formatMoney(r.installmentAmount)}`}</bdi> : t('app.paid_in_full_e56235') },
     { label: t('app.status_ec53a8'), render: (r: any) => <StatusBadge status={r.status} /> },
@@ -69,7 +82,7 @@ export default function MembershipPage() {
           <h1 className="text-2xl font-extrabold">{t('app.my_membership_c744ae')}</h1>
           <p className="text-muted">
             {active
-              ? active.status === 'FROZEN' ? t('app.your_membership_is_frozen_the_9029cd') : t('app.you_re_covered_until_e7b636', { v0: formatDate(active.endDate) })
+              ? active.status === 'FROZEN' ? t('app.your_membership_is_frozen_the_9029cd') : `${t('app.you_re_covered_until_e7b636', { v0: formatDate(active.endDate) })} (${daysLeftText(locale, active.endDate)})`
               : t('app.no_active_membership_right_now_6a60fa')}
           </p>
         </div>
@@ -81,6 +94,18 @@ export default function MembershipPage() {
       </div>
 
       <Notice>{notice}</Notice>
+      {!active && rows.some((r) => membershipState(r) === 'expired') && (
+        <Banner tone="danger">
+          {x('عضويتك منتهية — كود الدخول مخفي والحجز هيترفض. جدّد وادفع من زرار التجديد فوق وهيتفعل على طول.',
+            'Your membership is expired — entry code hidden and booking will be refused. Renew and pay from the button above to reactivate right away.')}
+        </Banner>
+      )}
+      {active && Number(active.outstanding ?? 0) > 0 && (
+        <Banner tone="warning">
+          {x(`لسه عليك مستحقات ${formatMoney(active.outstanding)} من عضويتك الحالية (تقسيط). ادفعها عند الاستقبال أو اسألهم عن طريقة الدفع.`,
+            `You still owe ${formatMoney(active.outstanding)} on your current membership (installments). Pay at the front desk or ask them how to pay.`)}
+        </Banner>
+      )}
 
       {pending && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-warning/10 px-3 py-2 text-sm font-semibold text-warning-text">
@@ -88,7 +113,7 @@ export default function MembershipPage() {
           <Button className="ms-auto" disabled={payingId === pending.id} onClick={async () => {
             setPayingId(pending.id);
             try { router.push(await startCheckout({ membershipId: pending.id })); }
-            catch (err) { setNotice(err instanceof Error ? err.message : t('app.could_not_start_the_payment_3ade5b')); setPayingId(''); }
+            catch (err) { setNotice(dashError(err, locale)); setPayingId(''); }
           }}>{payingId === pending.id ? t('app.opening_payment_6e8ed8') : t('app.pay_online_675039')}</Button>
         </div>
       )}

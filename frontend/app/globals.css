@@ -114,13 +114,21 @@ body {
 }
 [dir="rtl"] .hero-title {
   font-family: "IBM Plex Sans Arabic", "Inter", system-ui, sans-serif;
-  font-size: clamp(2.25rem, 11.5vw, 4rem);
+  font-size: clamp(2.1rem, 10.5vw, 4rem);
   font-weight: 700;
   letter-spacing: 0;
-  line-height: 1.3;
-  padding-block: 0.06em;
+  /* 1.35 يسيب مكان لنقط الياء والهمزات فوق وتحت من غير ما السطور تخبط */
+  line-height: 1.35;
+  padding-block: 0.08em;
   text-transform: none;
   overflow-wrap: break-word;
+}
+/* كل عناوين .cond العربية بنفس خط العربي ومن غير tracking/uppercase،
+   ما عدا النص اللاتيني الصريح (dir=ltr) زي اسم الجيم العملاق في الفوتر. */
+[dir="rtl"] .cond:not([dir="ltr"]) {
+  font-family: "IBM Plex Sans Arabic", "Inter", system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
 }
 /* الـstroke السميك الشفاف بيبلع الحروف العربية المتصلة ونقطها؛
    أرفع مع تعبئة خفيفة يخلي السطر مقروء ولسه مفرّغ الشكل. */

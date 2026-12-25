@@ -180,7 +180,7 @@ describe('attendance', () => {
       .set('x-csrf-token', admin.csrf)
       .send({ memberId: member2.user.id });
     expect(blocked.status).toBe(409);
-    expect(blocked.body.error.code).toBe('MEMBERSHIP_EXPIRED');
+    expect(blocked.body.error.code).toBe('NO_MEMBERSHIP');
 
     const ok = await admin.agent
       .post('/api/v1/admin/attendance/check-in')
@@ -245,13 +245,13 @@ describe('personal training cycle', () => {
       .send({ enrollmentId, startAt: startAt.toISOString() });
     expect(booked.status).toBe(201);
 
-    // حجز متداخل لنفس المدرب يترفض
+    // حجز متداخل لنفس العضو يترفض بكود محجوز قبل كده المميز
     const overlap = await member.agent
       .post('/api/v1/member/pt/sessions')
       .set('x-csrf-token', member.csrf)
       .send({ enrollmentId, startAt: new Date(startAt.getTime() + 1_800_000).toISOString() });
     expect(overlap.status).toBe(409);
-    expect(overlap.body.error.code).toBe('SESSION_CONFLICT');
+    expect(overlap.body.error.code).toBe('ALREADY_BOOKED');
 
     let pt = await member.agent.get('/api/v1/member/pt');
     expect(pt.body.data[0].remainingSessions).toBe(4);

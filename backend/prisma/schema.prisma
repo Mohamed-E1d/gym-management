@@ -56,6 +56,12 @@ enum PaymentMethod {
   ONLINE
 }
 
+enum PaymentPurpose {
+  MEMBERSHIP_PLAN
+  MEMBERSHIP_RENEWAL
+  PT_PACKAGE
+}
+
 enum PaymentStatus {
   PENDING
   FAILED
@@ -124,6 +130,7 @@ model User {
   payments             Payment[]                    @relation("PaymentCreator")
   refunds              Refund[]
   payouts              TrainerPayout[]              @relation("PayoutCreator")
+  dayCloses            DayClose[]
   notifications        Notification[]
   auditLogs            AuditLog[]
   classBookings        ClassBooking[]
@@ -409,31 +416,35 @@ model PtSessionCreditTransaction {
 // ---------- Money ----------
 
 model Payment {
-  id             String        @id @default(uuid()) @db.Uuid
+  id             String          @id @default(uuid()) @db.Uuid
   // دفعة واحدة لخدمة واحدة بس: عضوية أو باقة PT — قيد CHECK في الـmigration
-  membershipId   String?       @map("membership_id") @db.Uuid
-  membership     Membership?   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  ptEnrollmentId String?       @map("pt_enrollment_id") @db.Uuid
-  ptEnrollment   PtEnrollment? @relation(fields: [ptEnrollmentId], references: [id], onDelete: Cascade)
-  amount         Decimal       @db.Decimal(10, 2)
+  membershipId   String?         @map("membership_id") @db.Uuid
+  membership     Membership?     @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  ptEnrollmentId String?         @map("pt_enrollment_id") @db.Uuid
+  ptEnrollment   PtEnrollment?   @relation(fields: [ptEnrollmentId], references: [id], onDelete: Cascade)
+  amount         Decimal         @db.Decimal(10, 2)
+  // بيان الدفعة: خطة جديدة / تجديد / باقة PT + وصف مقروء للإيصال والتقارير
+  purpose        PaymentPurpose?
+  description    String?
   method         PaymentMethod
-  status         PaymentStatus @default(COMPLETED)
-  paidAt         DateTime      @default(now()) @map("paid_at")
-  receiptNumber  String        @unique @map("receipt_number")
+  status         PaymentStatus   @default(COMPLETED)
+  paidAt         DateTime        @default(now()) @map("paid_at")
+  receiptNumber  String          @unique @map("receipt_number")
   // دفع أونلاين: provider='sandbox' حاليًا (Paymob/Fawry يحتاج حساب تاجر)
   provider       String?
-  providerRef    String?       @unique @map("provider_ref")
-  idempotencyKey String?       @unique @map("idempotency_key")
-  createdById    String?       @map("created_by_id") @db.Uuid
-  createdBy      User?         @relation("PaymentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  providerRef    String?         @unique @map("provider_ref")
+  idempotencyKey String?         @unique @map("idempotency_key")
+  createdById    String?         @map("created_by_id") @db.Uuid
+  createdBy      User?           @relation("PaymentCreator", fields: [createdById], references: [id], onDelete: SetNull)
   refunds        Refund[]
-  createdAt      DateTime      @default(now()) @map("created_at")
-  updatedAt      DateTime      @updatedAt @map("updated_at")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
   @@index([membershipId])
   @@index([ptEnrollmentId])
   @@index([paidAt])
   @@index([status, paidAt])
+  @@index([purpose, paidAt])
   @@map("payments")
 }
 
@@ -595,4 +606,31 @@ model ReminderLog {
 
   @@unique([membershipId, daysBefore, reminderDate])
   @@map("reminder_logs")
+}
+
+// تقفيل يوم تشغيلي: Snapshot للأرقام وقت الإغلاق (لا يتغير لو اتسجلت
+// حركة بتاريخ قديم بعد كده)، وتاريخ واحد لا يتقفل مرتين.
+model DayClose {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessDate   DateTime @unique @map("business_date") @db.Date
+  openingCash    Decimal  @default(0) @map("opening_cash") @db.Decimal(10, 2)
+  gross          Decimal  @db.Decimal(10, 2)
+  refunds        Decimal  @db.Decimal(10, 2)
+  netRevenue     Decimal  @map("net_revenue") @db.Decimal(10, 2)
+  payouts        Decimal  @db.Decimal(10, 2)
+  cashIn         Decimal  @map("cash_in") @db.Decimal(10, 2)
+  cashOut        Decimal  @map("cash_out") @db.Decimal(10, 2)
+  expectedCash   Decimal  @map("expected_cash") @db.Decimal(10, 2)
+  countedCash    Decimal? @map("counted_cash") @db.Decimal(10, 2)
+  cashDifference Decimal? @map("cash_difference") @db.Decimal(10, 2)
+  summary        Json
+  note           String?
+  closedById     String?  @map("closed_by_id") @db.Uuid
+  closedBy       User?    @relation(fields: [closedById], references: [id], onDelete: SetNull)
+  closedAt       DateTime @default(now()) @map("closed_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([closedAt])
+  @@map("day_closes")
 }

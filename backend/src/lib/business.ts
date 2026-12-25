@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { cairoToday } from './dates';
 
 // قواعد بيزنس نقية (pure functions) — سهلة التيست من غير داتابيز.
 
@@ -56,7 +57,9 @@ export function isMembershipActive(
   now = new Date(),
 ): boolean {
   if (m.status !== 'ACTIVE') return false;
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  // حدود العضوية أيام عمل بتوقيت القاهرة، مش UTC — عند منتصف ليل
+  // القاهرة العضوية اللي بدأت النهارده لازم تبقى سارية فورًا.
+  const today = cairoToday(now).getTime();
   return m.startDate.getTime() <= today && today <= m.endDate.getTime() + 86_399_999;
 }
 

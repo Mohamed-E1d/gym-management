@@ -13,7 +13,7 @@ export default function Page() {
       title={t('app.my_sessions_732e3f')}
       endpoint="/api/v1/member/pt/sessions"
       columns={[
-        { label: t('app.coach_a8cbab'), render: (r: any) => r.trainer.user.name },
+        { label: t('app.coach_a8cbab'), render: (r: any) => r.trainer?.user?.name ?? '—' },
         { label: t('app.start_a6122a'), render: (r: any) => <bdi dir="ltr">{formatDateTime(r.startAt)}</bdi> },
         { label: t('app.status_ec53a8'), render: (r: any) => <StatusBadge status={r.status} /> },
       ]}

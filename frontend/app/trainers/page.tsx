@@ -6,7 +6,7 @@ import { useLocale } from '@/lib/i18n';
 export default function Page() {
   const { t } = useLocale();
   return (<><PublicNav /><main>
-    <PageHero title={t('home.trainersTitle')} text={undefined} image="/images/boxing.jpg" />
+    <PageHero title={t('home.trainersTitle')} text={t('home.coachesText')} image="/images/boxing.jpg" />
     <section className="mx-auto max-w-6xl px-4 py-14"><TrainersSection /></section>
   </main><PublicFooter /></>);
 }

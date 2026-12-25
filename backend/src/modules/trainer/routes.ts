@@ -5,7 +5,7 @@ import { asyncHandler } from '../../lib/http';
 import { forbidden, notFound } from '../../lib/errors';
 import { authenticate, authorize } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { completeSession, deductSession, cancelSessionFree, remainingCredit } from '../../services/pt';
+import { completeSession, deductSession, cancelSessionFree, listTrainerSlots, remainingCredit } from '../../services/pt';
 import { replaceAvailability } from '../admin/routes';
 import { audit } from '../../lib/audit';
 
@@ -202,5 +202,20 @@ trainerRouter.patch(
       data: req.body,
     });
     return res.json({ data: profile });
+  }),
+);
+
+
+trainerRouter.get(
+  '/slots',
+  asyncHandler(async (req, res) => {
+    const result = await listTrainerSlots({
+      trainerId: req.user!.id,
+      date: typeof req.query.date === 'string' ? req.query.date : '',
+      durationMinutes: req.query.durationMinutes === undefined
+        ? undefined : Number(req.query.durationMinutes),
+      availableOnly: req.query.availableOnly === 'true',
+    });
+    return res.json({ ...result, data: result.slots });
   }),
 );

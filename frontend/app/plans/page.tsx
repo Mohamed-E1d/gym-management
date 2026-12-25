@@ -7,6 +7,6 @@ export default function Page() {
   const { t } = useLocale();
   return (<><PublicNav /><main>
     <PageHero title={t('home.plansTitle')} text={t('home.plansText')} image="/images/hero.jpg" />
-    <section className="mx-auto max-w-6xl px-4 py-14"><PlansSection /></section>
+    <section className="mx-auto max-w-7xl px-4 py-14"><PlansSection /></section>
   </main><PublicFooter /></>);
 }

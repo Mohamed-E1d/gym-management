@@ -15,9 +15,10 @@ import {
 import { ListPage } from '@/components/list-page';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { formatMoney, WEEKDAYS_AR, WEEKDAYS_EN } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
 import { dataName, type Translate, errorText } from '@/components/display';
+import { AvailabilityEditor, validateWindows } from '@/components/dashboard-shared';
 
 // Trainer rows are keyed by userId in the API; `id` only satisfies the
 // shared list component, which expects one.
@@ -165,7 +166,6 @@ function ProfileFields({
 
 export default function Page() {
   const { locale, t } = useLocale();
-  const days = locale === 'ar' ? WEEKDAYS_AR : WEEKDAYS_EN;
   const [refresh, setRefresh] = useState(0);
   const [notice, setNotice] = useState('');
   const [pageError, setPageError] = useState('');
@@ -369,14 +369,8 @@ export default function Page() {
         onClose={() => setHoursFor(null)}
         onSubmit={async () => {
           if (!hoursFor) return;
-          for (const window of windows) {
-            if (!window.startTime || !window.endTime) {
-              throw new Error(t('app.fill_in_both_a_start_e2f62e'));
-            }
-            if (window.endTime <= window.startTime) {
-              throw new Error(t('app.on_the_end_time_has_645fb7', { v0: days[window.weekday] }));
-            }
-          }
+          const invalid = validateWindows(windows, locale);
+          if (invalid) throw new Error(invalid);
           await api(`/api/v1/admin/trainers/${hoursFor.userId}/availability`, {
             method: 'PUT',
             body: JSON.stringify({ windows }),
@@ -384,75 +378,7 @@ export default function Page() {
           done(t('app.weekly_hours_saved_for_0fd899', { v0: hoursFor.user.name }));
         }}
       >
-        {windows.length === 0 && (
-          <p className="text-sm text-muted">
-            {t('app.no_hours_set_yet_so_707bd2')}</p>
-        )}
-        {windows.map((window, index) => (
-          <div
-            key={index}
-            className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_auto_auto_auto]"
-          >
-            <Field label={index === 0 ? t('app.day_03727a') : ' '}>
-              <Select
-                aria-label={t('app.day_03727a')}
-                value={window.weekday}
-                onChange={(e) =>
-                  setWindows(
-                    windows.map((w, i) =>
-                      i === index ? { ...w, weekday: Number(e.target.value) } : w,
-                    ),
-                  )
-                }
-              >
-                {days.map((day, weekday) => (
-                  <option key={day} value={weekday}>
-                    {day}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={index === 0 ? t('app.from_5da618') : ' '}>
-              <Input
-                type="time"
-                aria-label={t('app.start_time_e5b59b', { v0: days[window.weekday] })}
-                value={window.startTime}
-                onChange={(e) =>
-                  setWindows(
-                    windows.map((w, i) => (i === index ? { ...w, startTime: e.target.value } : w)),
-                  )
-                }
-              />
-            </Field>
-            <Field label={index === 0 ? t('app.to_e12167') : ' '}>
-              <Input
-                type="time"
-                aria-label={t('app.end_time_3213e1', { v0: days[window.weekday] })}
-                value={window.endTime}
-                onChange={(e) =>
-                  setWindows(
-                    windows.map((w, i) => (i === index ? { ...w, endTime: e.target.value } : w)),
-                  )
-                }
-              />
-            </Field>
-            <SmallButton
-              variant="ghost"
-              onClick={() => setWindows(windows.filter((_, i) => i !== index))}
-            >
-              {t('app.remove_1063e3')}</SmallButton>
-          </div>
-        ))}
-        <div>
-          <SmallButton
-            onClick={() =>
-              setWindows([...windows, { weekday: 6, startTime: '10:00', endTime: '22:00' }])
-            }
-          >
-            {t('app.add_hours_94656a')}</SmallButton>
-          <p className="mt-2 text-xs text-muted">
-            {t('app.split_shifts_are_fine_add_569226')}</p>
-        </div>
+        <AvailabilityEditor windows={windows} onChange={setWindows} />
       </FormDialog>
     </>
   );

@@ -8,9 +8,10 @@ export default function Page() {
   return (<><PublicNav /><main>
     <PageHero title={t('nav.personalTraining')} text={t('home.ptText')} image="/images/pt.jpg" />
     <section className="mx-auto max-w-6xl px-4 py-14">
-      <PtPackagesSection />
+      <SectionHeading kicker={t('nav.personalTraining')} title={t('home.ptTitle')} />
+      <div className="mt-8"><PtPackagesSection /></div>
       <div className="mt-16"><SectionHeading kicker={t('nav.trainers')} title={t('home.trainersTitle')} /></div>
-      <TrainersSection />
+      <div className="mt-8"><TrainersSection /></div>
     </section>
   </main><PublicFooter /></>);
 }

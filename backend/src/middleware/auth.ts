@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { Role, User } from '@prisma/client';
 import { config } from '../config';
 import { prisma } from '../prisma';
-import { forbidden, unauthenticated } from '../lib/errors';
+import { ApiError, forbidden, unauthenticated } from '../lib/errors';
 import { parseCookies } from '../lib/http';
 
 // جلسات server-side بدل JWT في localStorage:
@@ -71,7 +71,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       include: { user: true },
     });
     if (!session || session.expiresAt < new Date()) throw unauthenticated('Session expired');
-    if (session.user.status !== 'ACTIVE') throw forbidden('Your account is suspended');
+    if (session.user.status !== 'ACTIVE') throw new ApiError(403, 'ACCOUNT_SUSPENDED', 'Your account is suspended');
     req.user = session.user;
     req.sessionId = session.id;
     // تحديث lastSeen من غير ما نعطل الطلب — وبحد أقصى مرة كل 15 دقيقة

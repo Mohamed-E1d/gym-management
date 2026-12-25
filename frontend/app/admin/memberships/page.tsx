@@ -6,14 +6,16 @@ import { ListPage } from '@/components/list-page';
 import { Field, FormDialog, Input, Notice, RowActions, Select, SmallButton } from '@/components/crud';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
-import { api } from '@/lib/api';
+import { api, ApiClientError } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
-import { isolate, dataName } from '@/components/display';
+import { isolate, dataName, enumText } from '@/components/display';
+import { Banner, dashError, daysLeftText, useTxt } from '@/components/dashboard-shared';
 
 export default function MembershipsPage() {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const x = useTxt();
   const members = useApi<{ data: any[] }>('/api/v1/admin/members?pageSize=100');
   const plans = useApi<{ data: any[] }>('/api/v1/admin/membership-plans');
   const activePlans = (plans.data?.data ?? []).filter((p) => p.isActive);
@@ -27,6 +29,11 @@ export default function MembershipsPage() {
 
   const [renewing, setRenewing] = useState<any | null>(null);
   const [renewPlanId, setRenewPlanId] = useState('');
+  const [renewAmount, setRenewAmount] = useState('');
+  const [renewMethod, setRenewMethod] = useState('CASH');
+  const [renewPending, setRenewPending] = useState<any | null>(null);
+  const [unfreezing, setUnfreezing] = useState<any | null>(null);
+  const [pageError, setPageError] = useState('');
 
   const [cancelling, setCancelling] = useState<any | null>(null);
   const [installmentCount, setInstallmentCount] = useState('1');
@@ -62,16 +69,35 @@ export default function MembershipsPage() {
 
   async function renew() {
     if (!renewPlanId) throw new Error(t('app.choose_a_plan_first_0ca759'));
-    const res = await api<{ data: any }>(`/api/v1/admin/memberships/${renewing.id}/renew`, {
-      method: 'POST',
-      body: JSON.stringify({ planId: renewPlanId }),
-    });
-    refresh(
-      `${t('app.renewed_for_b1c3fe', { v0: renewing.member.name, v1: dataName(t, res.data.plan?.name) || t('app.new_membership_6e4dcd') })} ` +
-        `${t('app.from_to_5fb0b5', { v0: formatDate(res.data.startDate), v1: formatDate(res.data.endDate) })} ` +
-        t('app.waiting_for_payment_d74c98', { v0: formatMoney(res.data.priceSnapshot) }),
-    );
-    setRenewing(null);
+    if (!(Number(renewAmount) > 0)) throw new Error(x('اكتب مبلغ الدفع (أكبر من صفر) — التجديد بيتم مع الدفع.', 'Enter the payment amount (more than zero) — renewal happens with payment.'));
+    let membership = renewPending;
+    try {
+      if (!membership) {
+        const res = await api<{ data: any }>(`/api/v1/admin/memberships/${renewing.id}/renew`, {
+          method: 'POST',
+          body: JSON.stringify({ planId: renewPlanId }),
+        });
+        membership = res.data;
+        setRenewPending(membership);
+      }
+      const pay = await api<{ data: any }>('/api/v1/admin/payments', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ membershipId: membership.id, amount: Number(renewAmount), method: renewMethod }),
+      });
+      refresh(
+        x(`اتجددت عضوية ${renewing.member.name} (${dataName(t, membership.plan?.name) || ''}) من ${formatDate(membership.startDate)} لحد ${formatDate(membership.endDate)}، واتدفع ${formatMoney(pay.data.amount)} ${enumText(t, pay.data.method)} — إيصال ${pay.data.receiptNumber}.`,
+          `Renewed ${renewing.member.name} (${dataName(t, membership.plan?.name) || ''}) ${formatDate(membership.startDate)} – ${formatDate(membership.endDate)}, paid ${formatMoney(pay.data.amount)} ${enumText(t, pay.data.method)} — receipt ${pay.data.receiptNumber}.`),
+      );
+      setRenewPending(null);
+      setRenewing(null);
+    } catch (err) {
+      if (membership) {
+        setPageError(x('التجديد اتعمل ولسه مستني الدفع — ما اتسجلش دفع. أكّد تاني وهنسجّل الدفع بس من غير تجديد جديد.',
+          'Renewal created and awaiting payment — no payment recorded. Confirm again to record only the payment.'));
+      }
+      throw new Error(dashError(err, locale, renewing?.member?.name));
+    }
   }
 
   async function cancel() {
@@ -83,6 +109,7 @@ export default function MembershipsPage() {
   return (
     <div>
       <Notice>{notice}</Notice>
+      {pageError && <Banner tone="danger">{pageError}</Banner>}
       <ListPage<any>
         key={refreshKey}
         title={t('app.memberships_a7a7b2')}
@@ -92,7 +119,10 @@ export default function MembershipsPage() {
           { label: t('app.member_858ba4'), render: (r) => r.member.name },
           { label: t('app.plan_0b6cbd'), render: (r) => dataName(t, r.plan.name) },
           { label: t('app.start_a6122a'), render: (r) => <bdi dir="ltr">{formatDate(r.startDate)}</bdi> },
-          { label: t('app.end_87557f'), render: (r) => <bdi dir="ltr">{formatDate(r.endDate)}</bdi> },
+          { label: t('app.end_87557f'), render: (r) => (
+        <span><bdi dir="ltr">{formatDate(r.endDate)}</bdi>
+          <span className="block text-xs font-semibold text-muted">{daysLeftText(locale, r.endDate)}</span></span>
+      ) },
           { label: t('app.price_360114'), render: (r) => <bdi dir="ltr">{formatMoney(r.priceSnapshot)}</bdi> },
           { label: t('app.installments_ba5376'), render: (r) => (r.installmentCount > 1 ? <bdi dir="ltr">{`${r.installmentCount} × ${formatMoney(r.installmentAmount)}`}</bdi> : '—') },
           { label: t('app.status_ec53a8'), render: (r) => <StatusBadge status={r.status} /> },
@@ -106,7 +136,10 @@ export default function MembershipsPage() {
                   <SmallButton
                     onClick={() => {
                       setRenewing(r);
+                      setRenewPending(null);
                       setRenewPlanId(r.planId ?? r.plan.id);
+                      setRenewAmount(String(Number(r.plan?.price ?? r.priceSnapshot)));
+                      setRenewMethod('CASH');
                     }}
                   >
                     {t('app.renew_0b9feb')}</SmallButton>
@@ -114,12 +147,7 @@ export default function MembershipsPage() {
                     <SmallButton onClick={() => { setFreezeDays('14'); setFreezing(r); }}>{t('app.freeze_654670')}</SmallButton>
                   )}
                   {r.status === 'FROZEN' && (
-                    <SmallButton onClick={async () => {
-                      try {
-                        await api(`/api/v1/admin/memberships/${r.id}/unfreeze`, { method: 'POST', body: '{}' });
-                        refresh(t('app.s_membership_is_active_again_015402', { v0: r.member.name }));
-                      } catch (err) { setNotice(err instanceof Error ? err.message : t('app.could_not_unfreeze_06fc80')); }
-                    }}>{t('app.unfreeze_94ace1')}</SmallButton>
+                    <SmallButton onClick={() => setUnfreezing(r)}>{x('إعادة تفعيل (فك تجميد)…', 'Reactivate (unfreeze)…')}</SmallButton>
                   )}
                   <SmallButton onClick={() => { setToMemberId(''); setTransferring(r); }}>{t('app.transfer_695081')}</SmallButton>
                   <SmallButton variant="ghost" onClick={() => setCancelling(r)}>
@@ -187,12 +215,17 @@ export default function MembershipsPage() {
               t('app.the_renewal_starts_after_the_7d1288')
             : undefined
         }
-        submitLabel={t('app.renew_0b9feb')}
+        submitLabel={x('جدّد وسجّل الدفع', 'Renew and record payment')}
+        pendingLabel={x('بننفّذ…', 'Working…')}
         onClose={() => setRenewing(null)}
         onSubmit={renew}
       >
         <Field label={t('app.plan_0b6cbd')}>
-          <Select required value={renewPlanId} onChange={(e) => setRenewPlanId(e.target.value)}>
+          <Select required value={renewPlanId} onChange={(e) => {
+            setRenewPlanId(e.target.value);
+            const chosen = activePlans.find((p) => p.id === e.target.value);
+            if (chosen) setRenewAmount(String(Number(chosen.price)));
+          }}>
             <option value="">{t('app.choose_a_plan_74274c')}</option>
             {activePlans.map((p) => (
               <option key={p.id} value={p.id}>
@@ -200,6 +233,18 @@ export default function MembershipsPage() {
             ))}
           </Select>
         </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={x('المبلغ المدفوع دلوقتي (EGP)', 'Amount paid now (EGP)')}>
+            <Input type="number" min={0} step="0.01" required value={renewAmount} onChange={(e) => setRenewAmount(e.target.value)} />
+          </Field>
+          <Field label={t('app.method_4c3880')}>
+            <Select value={renewMethod} onChange={(e) => setRenewMethod(e.target.value)}>
+              {['CASH', 'CARD_POS', 'INSTAPAY', 'BANK_TRANSFER'].map((m) => (
+                <option key={m} value={m}>{enumText(t, m)}</option>
+              ))}
+            </Select>
+          </Field>
+        </div>
         {renewPlan && (
           <p className="rounded-lg bg-background px-3 py-2 text-sm">
             {dataName(t, renewPlan.name)}: <strong><bdi dir="ltr">{formatMoney(renewPlan.price)}</bdi></strong> {' '}{t('app.for_d55669')}{' '}{renewPlan.durationDays} {' '}{t('app.days_waiting_for_payment_once_3fc7f7')}</p>
@@ -267,6 +312,35 @@ export default function MembershipsPage() {
             ))}
           </Select>
         </Field>
+      </FormDialog>
+
+      <FormDialog
+        open={Boolean(unfreezing)}
+        title={x('تأكيد إعادة تفعيل العضوية', 'Confirm reactivating membership')}
+        description={unfreezing
+          ? x(`عضوية ${unfreezing.member.name} (${dataName(t, unfreezing.plan.name)}) هترجع شغالة، وتاريخ الانتهاء هيتمدد بأيام التجميد (${unfreezing.frozenDays ?? '—'} يوم) عشان ما يخسرش أيام.`,
+              `${unfreezing.member.name}’s membership (${dataName(t, unfreezing.plan.name)}) becomes active again, and the end date moves by the frozen days (${unfreezing.frozenDays ?? '—'}) so no days are lost.`)
+          : undefined}
+        submitLabel={x('أيوه، فعّل العضوية', 'Yes, reactivate')}
+        pendingLabel={x('بنفعّل…', 'Reactivating…')}
+        onClose={() => setUnfreezing(null)}
+        onSubmit={async () => {
+          if (!unfreezing) return;
+          try {
+            let res: { data: any };
+            try {
+              res = await api<{ data: any }>(`/api/v1/admin/memberships/${unfreezing.id}/reactivate`, { method: 'POST', body: '{}' });
+            } catch (err) {
+              if (!(err instanceof ApiClientError) || err.status !== 404) throw err;
+              res = await api<{ data: any }>(`/api/v1/admin/memberships/${unfreezing.id}/unfreeze`, { method: 'POST', body: '{}' });
+            }
+            refresh(x(`اتفعّلت عضوية ${unfreezing.member.name} تاني ✓ وبقت تنتهي ${formatDate(res.data.endDate)} (${daysLeftText(locale, res.data.endDate)}).`,
+              `${unfreezing.member.name}’s membership is active again ✓ now ends ${formatDate(res.data.endDate)} (${daysLeftText(locale, res.data.endDate)}).`));
+            setUnfreezing(null);
+          } catch (err) { throw new Error(dashError(err, locale, unfreezing.member.name)); }
+        }}
+      >
+        <p className="text-sm text-muted">{x('بعد التفعيل العضو يقدر يدخل ويحجز على طول لو حسابه مش موقوف.', 'After reactivation the member can enter and book right away if their account is not suspended.')}</p>
       </FormDialog>
     </div>
   );

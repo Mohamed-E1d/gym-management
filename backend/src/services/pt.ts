@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma';
-import { conflict, forbidden, notFound } from '../lib/errors';
+import { ApiError, conflict, forbidden, notFound } from '../lib/errors';
 import {
   commissionAmount,
   isWithinAvailability,
@@ -8,8 +8,8 @@ import {
 } from '../lib/business';
 import { audit } from '../lib/audit';
 import { notify } from '../lib/notify';
-import { activeMembershipFor } from './memberships';
-import { formatDate } from '../lib/dates';
+import { assertMembershipEligible } from './memberships';
+import { cairoLocalToUtc, formatDate, isValidDateString } from '../lib/dates';
 
 type Tx = Prisma.TransactionClient;
 
@@ -47,77 +47,334 @@ export async function assertTrainerCanAccept(tx: Tx, trainerId: string, memberId
   return trainer;
 }
 
+// مواعيد مدرب في يوم: نوافذ التوفر مقسمة بدايات كل 30 دقيقة، وكل
+// slot معروف متاح ولا محجوز وسبب عدم الإتاحة — الفرونت ما يخمّنش.
+export async function listTrainerSlots(input: {
+  trainerId: string;
+  date: string;
+  durationMinutes?: number;
+  memberId?: string;
+  availableOnly?: boolean;
+}) {
+  if (!isValidDateString(input.date)) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'Query param date must be a valid YYYY-MM-DD date');
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.trainerId)) {
+    throw notFound('Trainer');
+  }
+  const trainer = await prisma.trainerProfile.findUnique({
+    where: { userId: input.trainerId },
+    include: { user: { select: { id: true, name: true, status: true } } },
+  });
+  if (!trainer) throw notFound('Trainer');
+  const durationMinutes = input.durationMinutes ?? 60;
+  if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 240) {
+    throw new ApiError(422, 'VALIDATION_ERROR', 'durationMinutes must be between 15 and 240');
+  }
+  const [y, m, d] = input.date.split('-').map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const windows = await prisma.trainerAvailability.findMany({
+    where: { trainerId: input.trainerId, weekday },
+    orderBy: { startTime: 'asc' },
+  });
+  const dayStart = cairoLocalToUtc(input.date, '00:00');
+  const dayEnd = new Date(dayStart.getTime() + 86_400_000);
+  const [trainerBooked, memberBooked] = await Promise.all([
+    prisma.ptSession.findMany({
+      where: {
+        trainerId: input.trainerId, status: 'BOOKED',
+        startAt: { lt: dayEnd }, endAt: { gt: dayStart },
+      },
+      select: { startAt: true, endAt: true, memberId: true },
+    }),
+    input.memberId
+      ? prisma.ptSession.findMany({
+          where: {
+            memberId: input.memberId, status: 'BOOKED',
+            startAt: { lt: dayEnd }, endAt: { gt: dayStart },
+          },
+          select: { startAt: true, endAt: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const toTime = (mins: number) =>
+    `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+  const now = new Date();
+  const seen = new Set<string>();
+  const slots = [];
+  for (const w of windows) {
+    for (
+      let start = toMinutes(w.startTime);
+      start + durationMinutes <= toMinutes(w.endTime);
+      start += 30
+    ) {
+      const startTime = toTime(start);
+      if (seen.has(startTime)) continue;
+      seen.add(startTime);
+      const startAt = cairoLocalToUtc(input.date, startTime);
+      const endAt = new Date(startAt.getTime() + durationMinutes * 60_000);
+      const ownBooking = trainerBooked.some(
+        (b) => b.memberId === input.memberId && b.startAt < endAt && b.endAt > startAt,
+      );
+      const trainerTaken = trainerBooked.some((b) => b.startAt < endAt && b.endAt > startAt);
+      const memberTaken = memberBooked.some((b) => b.startAt < endAt && b.endAt > startAt);
+      let unavailableReason: string | null = null;
+      if (trainer.user.status !== 'ACTIVE') unavailableReason = 'TRAINER_SUSPENDED';
+      else if (startAt <= now) unavailableReason = 'SESSION_IN_PAST';
+      else if (ownBooking) unavailableReason = 'ALREADY_BOOKED';
+      else if (trainerTaken) unavailableReason = 'SESSION_CONFLICT';
+      else if (memberTaken) unavailableReason = 'ALREADY_BOOKED';
+      const available = unavailableReason === null;
+      slots.push({
+        startAt,
+        endAt,
+        startTime,
+        endTime: toTime(start + durationMinutes),
+        durationMinutes,
+        available,
+        booked: trainerTaken,
+        status: available ? 'AVAILABLE' : ownBooking ? 'ALREADY_BOOKED' : trainerTaken ? 'BOOKED' : 'UNAVAILABLE',
+        unavailableReason,
+      });
+    }
+  }
+  slots.sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+  return {
+    date: input.date,
+    dateDisplay: formatDate(dayStart),
+    timezone: 'Africa/Cairo',
+    trainer: { id: trainer.user.id, name: trainer.user.name, status: trainer.user.status },
+    durationMinutes,
+    slots: input.availableOnly ? slots.filter((slot) => slot.available) : slots,
+  };
+}
+
+async function validateBookableSession(
+  tx: Tx,
+  input: {
+    memberId: string;
+    enrollmentId: string;
+    startAt: Date;
+    excludeSessionId?: string;
+    creditAlreadyDeducted?: boolean;
+  },
+) {
+  const enrollment = await tx.ptEnrollment.findUnique({
+    where: { id: input.enrollmentId },
+    include: {
+      package: true,
+      member: { select: { id: true, name: true, status: true } },
+      trainer: { include: { user: { select: { id: true, name: true, status: true } } } },
+    },
+  });
+  if (!enrollment) throw notFound('PT enrollment');
+  if (enrollment.memberId !== input.memberId) throw forbidden();
+  if (input.startAt <= new Date()) {
+    throw conflict('SESSION_IN_PAST', 'A PT session cannot be booked in the past', {
+      member: { id: enrollment.member.id, name: enrollment.member.name },
+    });
+  }
+  await assertMembershipEligible(input.memberId, tx);
+  if (enrollment.trainer.user.status !== 'ACTIVE') {
+    throw new ApiError(403, 'TRAINER_SUSPENDED', 'This trainer account is suspended', {
+      trainer: { id: enrollment.trainer.user.id, name: enrollment.trainer.user.name },
+    });
+  }
+  const endAt = new Date(input.startAt.getTime() + enrollment.package.durationMinutes * 60_000);
+  if (enrollment.status === 'PENDING_PAYMENT') {
+    throw conflict('PT_PACKAGE_NOT_PAID', 'This PT package is waiting for payment');
+  }
+  if (enrollment.status === 'CANCELLED') {
+    throw conflict('PT_PACKAGE_CANCELLED', 'This PT package was cancelled');
+  }
+  if (enrollment.status !== 'ACTIVE' || enrollment.endsAt < endAt) {
+    throw conflict('PT_PACKAGE_EXPIRED', 'This PT package is not valid for that date');
+  }
+  const credit = await remainingCredit(tx, input.enrollmentId);
+  const upcomingBooked = await tx.ptSession.count({
+    where: {
+      enrollmentId: input.enrollmentId,
+      status: 'BOOKED',
+      startAt: { gt: new Date() },
+      ...(input.excludeSessionId ? { id: { not: input.excludeSessionId } } : {}),
+    },
+  });
+  // في إعادة الجدولة المتأخرة الرصيد هيتخصم من الحصة القديمة، فالحجز
+  // الجديد محتاج رصيد إضافي فوق المحجوز — بنحسبه قبل ما نلمس القديمة.
+  const availableToBook = credit - upcomingBooked - (input.creditAlreadyDeducted ? 1 : 0);
+  if (availableToBook <= 0) {
+    throw conflict('PT_NO_CREDIT', 'No sessions remaining in this package', {
+      remainingSessions: credit,
+      upcomingBooked,
+    });
+  }
+  const windows = await tx.trainerAvailability.findMany({
+    where: { trainerId: enrollment.trainerId },
+  });
+  if (!isWithinAvailability(windows, input.startAt, endAt)) {
+    throw conflict('OUTSIDE_AVAILABILITY', 'That time is outside the trainer availability', {
+      trainer: { id: enrollment.trainer.user.id, name: enrollment.trainer.user.name },
+    });
+  }
+  const ownOverlap = await tx.ptSession.findFirst({
+    where: {
+      memberId: input.memberId,
+      status: 'BOOKED',
+      startAt: { lt: endAt },
+      endAt: { gt: input.startAt },
+      ...(input.excludeSessionId ? { id: { not: input.excludeSessionId } } : {}),
+    },
+    include: { trainer: { include: { user: { select: { name: true } } } } },
+  });
+  if (ownOverlap) {
+    throw conflict('ALREADY_BOOKED', 'You already have a PT session at that time', {
+      member: { id: enrollment.member.id, name: enrollment.member.name },
+      existingSessionId: ownOverlap.id,
+      startAt: ownOverlap.startAt,
+      endAt: ownOverlap.endAt,
+      trainerName: ownOverlap.trainer.user.name,
+    });
+  }
+  const trainerOverlap = await tx.ptSession.findFirst({
+    where: {
+      trainerId: enrollment.trainerId,
+      status: 'BOOKED',
+      startAt: { lt: endAt },
+      endAt: { gt: input.startAt },
+      ...(input.excludeSessionId ? { id: { not: input.excludeSessionId } } : {}),
+    },
+  });
+  if (trainerOverlap) {
+    throw conflict('SESSION_CONFLICT', 'The trainer already has a session then', {
+      trainer: { id: enrollment.trainer.user.id, name: enrollment.trainer.user.name },
+    });
+  }
+  return { enrollment, endAt, credit, upcomingBooked, availableToBook };
+}
+
+function enrichedSession<T extends object>(
+  session: T,
+  enrollment: Awaited<ReturnType<typeof validateBookableSession>>['enrollment'],
+  credit: number,
+  upcomingBookedAfter: number,
+) {
+  return {
+    ...session,
+    member: { id: enrollment.member.id, name: enrollment.member.name },
+    memberName: enrollment.member.name,
+    trainer: { id: enrollment.trainer.user.id, name: enrollment.trainer.user.name },
+    trainerName: enrollment.trainer.user.name,
+    package: { id: enrollment.package.id, name: enrollment.package.name },
+    packageName: enrollment.package.name,
+    remainingSessions: credit,
+    upcomingBooked: upcomingBookedAfter,
+    availableToBook: Math.max(0, credit - upcomingBookedAfter),
+  };
+}
+
 // حجز حصة: كل الشروط بتتفحص جوه transaction واحدة، وقيد الاستبعاد
 // في الداتابيز هو خط الدفاع الأخير ضد الحجز المزدوج المتزامن.
 export async function bookSession(memberId: string, enrollmentId: string, startAt: Date) {
   return prisma.$transaction(async (tx) => {
-    const enrollment = await tx.ptEnrollment.findUnique({
-      where: { id: enrollmentId },
-      include: { package: true, trainer: true },
-    });
-    if (!enrollment) throw notFound('PT enrollment');
-    if (enrollment.memberId !== memberId) throw forbidden();
-
-    const membership = await activeMembershipFor(memberId);
-    if (!membership) {
-      throw conflict('MEMBERSHIP_EXPIRED', 'An active paid gym membership is required to book');
-    }
-    if (enrollment.status !== 'ACTIVE' || enrollment.endsAt < startAt) {
-      throw conflict('PT_PACKAGE_EXPIRED', 'This PT package is not valid for that date');
-    }
-    const credit = await remainingCredit(tx, enrollmentId);
-    const upcomingBooked = await tx.ptSession.count({
-      where: { enrollmentId, status: 'BOOKED', startAt: { gt: new Date() } },
-    });
-    if (credit - upcomingBooked <= 0) {
-      throw conflict('PT_NO_CREDIT', 'No sessions remaining in this package');
-    }
-
-    const endAt = new Date(startAt.getTime() + enrollment.package.durationMinutes * 60_000);
-    const windows = await tx.trainerAvailability.findMany({
-      where: { trainerId: enrollment.trainerId },
-    });
-    if (windows.length > 0 && !isWithinAvailability(windows, startAt, endAt)) {
-      throw conflict('OUTSIDE_AVAILABILITY', 'That time is outside the trainer availability');
-    }
-    const overlap = await tx.ptSession.findFirst({
-      where: {
-        trainerId: enrollment.trainerId,
-        status: 'BOOKED',
-        startAt: { lt: endAt },
-        endAt: { gt: startAt },
-      },
-    });
-    if (overlap) throw conflict('SESSION_CONFLICT', 'The trainer already has a session then');
-
+    const checked = await validateBookableSession(tx, { memberId, enrollmentId, startAt });
     try {
       const session = await tx.ptSession.create({
         data: {
           enrollmentId,
           memberId,
-          trainerId: enrollment.trainerId,
+          trainerId: checked.enrollment.trainerId,
           startAt,
-          endAt,
+          endAt: checked.endAt,
           status: 'BOOKED',
         },
       });
       await notify(
-        enrollment.trainerId,
+        checked.enrollment.trainerId,
         'SESSION_BOOKED',
         'New PT session booked',
-        `A session was booked for ${formatDate(startAt)}.` ,
+        `${checked.enrollment.member.name} booked a session for ${formatDate(startAt)}.`,
         'pt_session',
         session.id,
         tx,
       );
-      return session;
+      return enrichedSession(session, checked.enrollment, checked.credit, checked.upcomingBooked + 1);
     } catch (err) {
-      // قيد الاستبعاد في PostgreSQL مسك تعارض متزامن
       if (err instanceof Prisma.PrismaClientKnownRequestError) {
         throw conflict('SESSION_CONFLICT', 'The trainer already has a session then');
       }
       throw err;
     }
+  });
+}
+
+// إعادة جدولة ذرّية: الجديد يتحقق منه الأول؛ لو فشل، القديمة تفضل
+// محجوزة زي ما هي (قبل كده كانت بتتلغي وبعدين الحجز يفشل).
+export async function rescheduleSession(sessionId: string, memberId: string, startAt: Date) {
+  return prisma.$transaction(async (tx) => {
+    const old = await tx.ptSession.findUnique({ where: { id: sessionId } });
+    if (!old) throw notFound('Session');
+    if (old.memberId !== memberId) throw forbidden();
+    if (old.status !== 'BOOKED') {
+      throw conflict(
+        old.status === 'CANCELLED' || old.status === 'LATE_CANCELLED'
+          ? 'SESSION_ALREADY_CANCELLED'
+          : 'SESSION_NOT_BOOKED',
+        'Only a booked session can be rescheduled',
+      );
+    }
+    const settings = await tx.gymSettings.findUnique({ where: { id: 1 } });
+    const outcome = memberCancelOutcome(
+      old.startAt,
+      new Date(),
+      settings?.cancellationWindowHours ?? 12,
+    );
+    const checked = await validateBookableSession(tx, {
+      memberId,
+      enrollmentId: old.enrollmentId,
+      startAt,
+      excludeSessionId: old.id,
+      creditAlreadyDeducted: outcome === 'DEDUCTED',
+    });
+    const cancelled = await tx.ptSession.update({
+      where: { id: old.id },
+      data: {
+        status: outcome === 'DEDUCTED' ? 'LATE_CANCELLED' : 'CANCELLED',
+        cancelReason: 'Rescheduled',
+        cancelledById: memberId,
+      },
+    });
+    if (outcome === 'DEDUCTED') {
+      await tx.ptSessionCreditTransaction.create({
+        data: {
+          enrollmentId: old.enrollmentId,
+          delta: -1,
+          reason: 'LATE_CANCEL',
+          sessionId: old.id,
+          createdById: memberId,
+        },
+      });
+    }
+    const session = await tx.ptSession.create({
+      data: {
+        enrollmentId: old.enrollmentId,
+        memberId,
+        trainerId: checked.enrollment.trainerId,
+        startAt,
+        endAt: checked.endAt,
+        status: 'BOOKED',
+      },
+    });
+    await audit(memberId, 'PT_SESSION_RESCHEDULED', 'pt_session', session.id, {
+      fromSessionId: cancelled.id,
+      creditDeducted: outcome === 'DEDUCTED',
+    }, tx);
+    const creditAfter = checked.credit - (outcome === 'DEDUCTED' ? 1 : 0);
+    return {
+      ...enrichedSession(session, checked.enrollment, creditAfter, checked.upcomingBooked + 1),
+      rescheduledFromSessionId: cancelled.id,
+      creditDeducted: outcome === 'DEDUCTED',
+    };
   });
 }
 
@@ -130,7 +387,11 @@ export async function completeSession(sessionId: string, actorId: string) {
     });
     if (!session) throw notFound('Session');
     if (session.status !== 'BOOKED') {
-      throw conflict('SESSION_NOT_BOOKED', 'Only a booked session can be completed');
+      throw conflict(
+        session.status === 'CANCELLED' || session.status === 'LATE_CANCELLED'
+          ? 'SESSION_ALREADY_CANCELLED' : 'SESSION_NOT_BOOKED',
+        'Only a booked session can be completed',
+      );
     }
     const amount = commissionAmount(
       session.enrollment.sessionPriceSnapshot,
@@ -181,7 +442,11 @@ export async function deductSession(
     const session = await tx.ptSession.findUnique({ where: { id: sessionId } });
     if (!session) throw notFound('Session');
     if (session.status !== 'BOOKED') {
-      throw conflict('SESSION_NOT_BOOKED', 'Only a booked session can change this way');
+      throw conflict(
+        session.status === 'CANCELLED' || session.status === 'LATE_CANCELLED'
+          ? 'SESSION_ALREADY_CANCELLED' : 'SESSION_NOT_BOOKED',
+        'Only a booked session can change this way',
+      );
     }
     const updated = await tx.ptSession.update({
       where: { id: sessionId },
@@ -205,7 +470,11 @@ export async function cancelSessionFree(sessionId: string, actorId: string, reas
   const session = await prisma.ptSession.findUnique({ where: { id: sessionId } });
   if (!session) throw notFound('Session');
   if (session.status !== 'BOOKED') {
-    throw conflict('SESSION_NOT_BOOKED', 'Only a booked session can be cancelled');
+    throw conflict(
+      session.status === 'CANCELLED' || session.status === 'LATE_CANCELLED'
+        ? 'SESSION_ALREADY_CANCELLED' : 'SESSION_NOT_BOOKED',
+      'Only a booked session can be cancelled',
+    );
   }
   const updated = await prisma.ptSession.update({
     where: { id: sessionId },

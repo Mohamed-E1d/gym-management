@@ -14,6 +14,7 @@ import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
 import { isolate, dataName } from '@/components/display';
+import { Banner, dashError, useTxt } from '@/components/dashboard-shared';
 
 const POLICY =
   'app.cancellation_policy_cancel_more_than_f8270c';
@@ -23,7 +24,8 @@ function hoursUntil(startAt: string) {
 }
 
 export default function MemberPtPage() {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const x = useTxt();
   const router = useRouter();
   const enrollments = useApi<{ data: any[] }>('/api/v1/member/pt');
   const trainers = useApi<{ data: { trainers: any[]; packages: any[] } }>('/api/v1/member/pt/trainers');
@@ -85,7 +87,16 @@ export default function MemberPtPage() {
       body: JSON.stringify({ trainerId, packageId }),
     });
     const ptEnrollmentId = res.data?.id ?? res.id;
-    if (ptEnrollmentId) { router.push(await startCheckout({ ptEnrollmentId })); return; }
+    if (ptEnrollmentId) {
+      try { router.push(await startCheckout({ ptEnrollmentId })); return; }
+      catch {
+        // الباقة اتعملت ومستنية الدفع — دي مش غلطة شراء، الدفع لسه ما بدأش
+        setNotice(x('الباقة اتطلبت ولسه مستنية الدفع. ادفعها من زرار «ادفع أونلاين» على بطاقتها تحت، وحصصك هتتفعل بعد الدفع الكامل.',
+          'Package requested and awaiting payment. Pay from the “Pay online” button on its card below; sessions activate after full payment.'));
+        await reloadAll();
+        return;
+      }
+    }
     setNotice(t('app.package_requested_pay_for_it_9e172f'));
     await reloadAll();
   }
@@ -101,10 +112,12 @@ export default function MemberPtPage() {
     if (!enrollmentId) throw new Error(t('app.pick_the_package_you_want_69c682'));
     if (!bookAt) throw new Error(t('app.pick_one_of_the_available_0f3dbd'));
     if (new Date(bookAt) <= new Date()) throw new Error(t('app.that_time_has_already_passed_adb4e5'));
-    await api('/api/v1/member/pt/sessions', {
-      method: 'POST',
-      body: JSON.stringify({ enrollmentId, startAt: new Date(bookAt).toISOString() }),
-    });
+    try {
+      await api('/api/v1/member/pt/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ enrollmentId, startAt: new Date(bookAt).toISOString() }),
+      });
+    } catch (err) { throw new Error(dashError(err, locale)); }
     setNotice(t('app.session_booked_for_see_you_74ccd8', { v0: formatDateTime(bookAt) }));
     await reloadAll();
   }
@@ -129,10 +142,12 @@ export default function MemberPtPage() {
     if (!rescheduleTarget) return;
     if (!rescheduleAt) throw new Error(t('app.pick_one_of_the_available_0f3dbd'));
     if (new Date(rescheduleAt) <= new Date()) throw new Error(t('app.that_time_has_already_passed_adb4e5'));
-    await api(`/api/v1/member/pt/sessions/${rescheduleTarget.id}/reschedule`, {
-      method: 'POST',
-      body: JSON.stringify({ startAt: new Date(rescheduleAt).toISOString() }),
-    });
+    try {
+      await api(`/api/v1/member/pt/sessions/${rescheduleTarget.id}/reschedule`, {
+        method: 'POST',
+        body: JSON.stringify({ startAt: new Date(rescheduleAt).toISOString() }),
+      });
+    } catch (err) { throw new Error(dashError(err, locale)); }
     setNotice(t('app.session_moved_to_ad95d9', { v0: formatDateTime(rescheduleAt) }));
     setRescheduleTarget(null);
     await reloadAll();
@@ -145,7 +160,7 @@ export default function MemberPtPage() {
         className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3"
       >
         <div className="min-w-0">
-          <p className="font-semibold">{session.trainer.user.name}</p>
+          <p className="font-semibold">{session.trainer?.user?.name ?? '—'}</p>
           <p className="text-sm text-muted"><bdi dir="ltr">{formatDateTime(session.startAt)}</bdi></p>
         </div>
         <div className="ms-auto flex flex-wrap items-center gap-2">
@@ -186,12 +201,22 @@ export default function MemberPtPage() {
         <div className="ms-auto flex flex-wrap gap-2">
           <Button variant="outline" onClick={openRequest} disabled={trainerOptions.length === 0}>
             {t('app.request_a_package_c5af9e')}</Button>
-          <Button onClick={() => openBook()} disabled={bookable.length === 0}>
+          <Button onClick={() => openBook()} disabled={bookable.length === 0}
+            title={bookable.length === 0 ? x('محتاج باقة PT شغالة ومدفوعة وفيها حصص فاضلة', 'You need an active paid PT package with sessions left') : undefined}>
             {t('app.book_a_session_c6aaeb')}</Button>
         </div>
       </div>
 
       <Notice>{notice}</Notice>
+      {bookable.length === 0 && rows.length > 0 && (
+        <Banner tone="warning">
+          {rows.some((r) => r.status === 'PENDING_PAYMENT')
+            ? x('عندك باقة مستنية الدفع — الحجز هيفتح بعد ما تدفعها بالكامل من بطاقتها تحت.', 'You have a package awaiting payment — booking opens after you pay it in full from its card below.')
+            : rows.some((r) => r.status === 'ACTIVE' && r.remainingSessions <= 0)
+              ? x('حصص باقتك خلصت — اطلب باقة جديدة عشان تحجز تاني.', 'Your package sessions are used up — request a new package to book again.')
+              : x('مفيش باقة PT شغالة دلوقتي (منتهية أو مش مفعّلة) — اطلب باقة جديدة عشان تحجز.', 'No active PT package right now (expired or not activated) — request a new package to book.')}
+        </Banner>
+      )}
 
       {rows.length === 0 ? (
         <EmptyState text={t('app.no_pt_package_yet_request_83db4c')} />
@@ -201,8 +226,8 @@ export default function MemberPtPage() {
             <Card key={row.id} className="grid gap-2 p-4">
               <div className="flex items-start gap-3">
                 <div>
-                  <h2 className="font-bold">{row.trainer.user.name}</h2>
-                  <p className="text-sm text-muted">{dataName(t, row.package.name)}</p>
+                  <h2 className="font-bold">{row.trainer?.user?.name ?? '—'}</h2>
+                  <p className="text-sm text-muted">{dataName(t, row.package?.name)}</p>
                 </div>
                 <span className="ms-auto">
                   <StatusBadge status={row.status} />
@@ -216,7 +241,7 @@ export default function MemberPtPage() {
                   <p className="text-sm font-semibold text-warning-text">{t('app.waiting_for_payment_0098f1')}</p>
                   <SmallButton variant="primary" onClick={async () => {
                     try { router.push(await startCheckout({ ptEnrollmentId: row.id })); }
-                    catch (err) { setNotice(err instanceof Error ? err.message : t('app.could_not_start_the_payment_3ade5b')); }
+                    catch (err) { setNotice(dashError(err, locale)); }
                   }}>{t('app.pay_online_675039')}</SmallButton>
                 </div>
               )}
@@ -297,7 +322,7 @@ export default function MemberPtPage() {
             <option value="">{t('app.choose_a_package_29d589')}</option>
             {bookable.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.trainer.user.name} — {dataName(t, row.package.name)} ({row.remainingSessions} {' '}{t('app.left_2aeb4a')}</option>
+                {row.trainer?.user?.name ?? '—'} — {dataName(t, row.package?.name)} ({row.remainingSessions} {' '}{t('app.left_2aeb4a')}</option>
             ))}
           </Select>
         </Field>
@@ -313,7 +338,7 @@ export default function MemberPtPage() {
         title={t('app.cancel_this_session_0c9f9f')}
         description={
           cancelTarget
-            ? `${cancelTarget.trainer.user.name} · ${formatDateTime(cancelTarget.startAt)}`
+            ? `${cancelTarget.trainer?.user?.name ?? '—'} · ${formatDateTime(cancelTarget.startAt)}`
             : undefined
         }
         submitLabel={t('app.cancel_session_011899')}
@@ -349,7 +374,7 @@ export default function MemberPtPage() {
         title={t('app.reschedule_session_f96005')}
         description={
           rescheduleTarget
-            ? t('app.currently_with_bd64bd', { v0: formatDateTime(rescheduleTarget.startAt), v1: rescheduleTarget.trainer.user.name })
+            ? t('app.currently_with_bd64bd', { v0: formatDateTime(rescheduleTarget.startAt), v1: rescheduleTarget.trainer?.user?.name ?? '—' })
             : undefined
         }
         submitLabel={t('app.move_session_ab1a46')}

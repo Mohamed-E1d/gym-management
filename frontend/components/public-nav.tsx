@@ -22,11 +22,11 @@ export function PublicNav({ overlay = false }: { overlay?: boolean }) {
   const links = overlay ? [allLinks[0], allLinks[3], allLinks[2]] : allLinks;
   return (
     <header className={overlay ? "absolute inset-x-0 top-0 z-30 text-white" : "sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur"}>
-      <nav className={overlay ? "flex items-center gap-2 px-5 py-5 sm:gap-4 lg:px-14 lg:py-6" : "mx-auto flex max-w-6xl items-center gap-2 px-4 py-2 sm:gap-4"} aria-label="Main">
+      <nav className={overlay ? "flex items-center gap-1 px-4 py-5 sm:gap-4 sm:px-5 lg:px-14 lg:py-6" : "mx-auto flex max-w-6xl items-center gap-1 px-3 py-2 sm:gap-4 sm:px-4"} aria-label="Main">
         {overlay ? (
-          <Link href="/" dir="ltr" className="flex min-h-11 items-center text-[23px] font-black tracking-[2px]">IRON<span className="text-[#ff6b1a]">HOUSE</span></Link>
+          <Link href="/" dir="ltr" className="flex min-h-11 shrink-0 items-center whitespace-nowrap text-[19px] font-black tracking-[1px] sm:text-[23px] sm:tracking-[2px]">IRON<span className="text-[#ff6b1a]">HOUSE</span></Link>
         ) : (
-          <Link href="/" className="flex min-h-11 items-center gap-2 font-extrabold tracking-wide">
+          <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap text-[15px] font-extrabold tracking-wide sm:text-base">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
               <Dumbbell size={20} aria-hidden />
             </span>
@@ -42,7 +42,7 @@ export function PublicNav({ overlay = false }: { overlay?: boolean }) {
           <LanguageToggle />
           {!overlay && <ThemeToggle />}
           <Link href="/login" className={overlay ? "hidden min-h-11 items-center text-[15px] font-bold hover:text-[#ffb27a] sm:inline-flex" : "hidden min-h-11 items-center rounded-lg px-3 text-sm font-semibold hover:bg-surface sm:inline-flex"}>{t('nav.login')}</Link>
-          <Link href="/signup" className={overlay ? "btn-skew inline-flex min-h-11 shrink-0 items-center whitespace-nowrap bg-[#ff6b1a] px-4 text-[14px] font-black text-[#16100b] sm:px-6 sm:text-[15px]" : "inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"}>{t('nav.join')}</Link>
+          <Link href="/signup" className={overlay ? "btn-skew inline-flex min-h-11 shrink-0 items-center whitespace-nowrap bg-[#ff6b1a] px-3 text-[13px] font-black text-[#16100b] sm:px-6 sm:text-[15px]" : "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg bg-primary px-3 text-sm font-bold text-primary-foreground sm:px-4"}>{t('nav.join')}</Link>
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
             aria-label={open ? t('nav.closeMenu') : t('nav.menu')}
             className={overlay ? "grid min-h-11 min-w-11 place-items-center md:hidden" : "grid min-h-11 min-w-11 place-items-center rounded-lg hover:bg-surface md:hidden"}>
@@ -68,7 +68,7 @@ export function PublicNav({ overlay = false }: { overlay?: boolean }) {
 export function PublicFooter() {
   const { t } = useLocale();
   const year = new Date().getFullYear();
-  const heading = "text-[12px] font-black uppercase tracking-[3px] text-[#ffb27a]";
+  const heading = "text-[12px] font-black uppercase tracking-[3px] text-[#ffb27a] rtl:tracking-normal";
   const link = "inline-flex min-h-11 items-center font-semibold text-slate-300 transition-colors hover:text-[#ffb27a]";
   return (
     <footer className="relative overflow-hidden border-t-4 border-[#ff6b1a] bg-[#0b0d10] text-white">

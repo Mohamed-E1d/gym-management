@@ -44,7 +44,7 @@ authRouter.post(
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
     }
     if (user.status !== 'ACTIVE') {
-      throw new ApiError(403, 'FORBIDDEN', 'Your account is suspended');
+      throw new ApiError(403, 'ACCOUNT_SUSPENDED', 'Your account is suspended');
     }
     clearLoginFailures(req);
     await createSession(user.id, req, res);

@@ -248,7 +248,7 @@ describe('email + reminders + whatsapp', () => {
 });
 
 describe('QR attendance', () => {
-  it('scan checks in, second scan checks out, unknown token 404', async () => {
+  it('scan checks in, rapid duplicate does not check out, explicit confirm checks out', async () => {
     const qr = await member.agent.get('/api/v1/member/qr');
     expect(qr.body.qrToken).toBeTruthy();
 
@@ -259,17 +259,35 @@ describe('QR attendance', () => {
     expect(first.status).toBe(201);
     expect(first.body.action).toBe('CHECKED_IN');
 
-    const second = await admin.agent
+    expect(first.body.member.name).toBe('Member One');
+    expect(first.body.direction).toBe('CHECK_IN');
+
+    const duplicate = await admin.agent
       .post('/api/v1/admin/attendance/scan')
       .set('x-csrf-token', admin.csrf)
       .send({ qrToken: qr.body.qrToken });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error.code).toBe('DUPLICATE_SCAN_TOO_SOON');
+    expect(duplicate.body.error.details.member.name).toBe('Member One');
+    expect(duplicate.body.error.details.direction).toBe('CHECK_OUT');
+    expect(await prisma.attendance.count({
+      where: { memberId: member.user.id, checkOutAt: null },
+    })).toBe(1);
+
+    const second = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: qr.body.qrToken, direction: 'CHECK_OUT', confirmCheckOut: true });
     expect(second.body.action).toBe('CHECKED_OUT');
+    expect(second.body.member.name).toBe('Member One');
+    expect(second.body.direction).toBe('CHECK_OUT');
 
     const unknown = await admin.agent
       .post('/api/v1/admin/attendance/scan')
       .set('x-csrf-token', admin.csrf)
       .send({ qrToken: 'no-such-token' });
     expect(unknown.status).toBe(404);
+    expect(unknown.body.error.code).toBe('QR_NOT_RECOGNIZED');
   });
 });
 
@@ -424,10 +442,16 @@ describe('admin members search/pagination + PT slots + audit', () => {
     });
     const res = await member.agent.get(`/api/v1/member/pt/trainers/${trainerId}/slots?date=${dateStr}`);
     expect(res.status).toBe(200);
-    const times = res.body.data.slots.map((s: { startTime: string }) => s.startTime);
-    expect(times).toContain('10:00');
-    expect(times).not.toContain('11:00');
-    expect(times).toContain('12:00');
+    expect(Array.isArray(res.body.data)).toBe(true);
+    const availableTimes = res.body.data
+      .filter((slot: { available: boolean }) => slot.available)
+      .map((slot: { startTime: string }) => slot.startTime);
+    expect(availableTimes).toContain('10:00');
+    expect(availableTimes).not.toContain('11:00');
+    expect(availableTimes).toContain('12:00');
+    const taken = res.body.data.find((slot: { startTime: string }) => slot.startTime === '11:00');
+    expect(taken.available).toBe(false);
+    expect(taken.unavailableReason).toBe('SESSION_CONFLICT');
   });
 
   it('audit log records the sensitive actions', async () => {

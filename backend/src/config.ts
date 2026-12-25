@@ -10,6 +10,11 @@ export const config = {
   sessionCookie: 'iron_session',
   csrfCookie: 'iron_csrf',
   sessionDays: 7,
+  // منع مسحة QR مكررة بسرعة تقلب دخول/خروج بالغلط (ثواني).
+  qrScanDebounceSeconds: (() => {
+    const value = Number(process.env.QR_SCAN_DEBOUNCE_SECONDS || 120);
+    return Number.isFinite(value) ? Math.max(0, value) : 120;
+  })(),
   // إيميل: من غير المفتاح الرسائل بتتخزن QUEUED_NO_PROVIDER (lib/email.ts)
   resendApiKey: process.env.RESEND_API_KEY || null,
   emailFrom: process.env.EMAIL_FROM || 'IRON HOUSE <onboarding@resend.dev>',

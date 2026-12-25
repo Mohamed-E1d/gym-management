@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { DashboardShell } from '@/components/dashboard-shell';
+import { useLocale } from '@/lib/i18n';
 
 const menu = [
   { href: '/admin', label: 'Dashboard', labelKey: 'menu.dashboard' },
@@ -23,8 +24,14 @@ const menu = [
 ];
 
 export default function Layout({ children }: { children: ReactNode }) {
+  const { locale } = useLocale();
+  const items = [
+    menu[0],
+    { href: '/admin/reception', label: locale === 'ar' ? 'الاستقبال' : 'Reception' },
+    ...menu.slice(1),
+  ];
   return (
-    <DashboardShell role="ADMIN" menu={menu}>
+    <DashboardShell role="ADMIN" menu={items}>
       {children}
     </DashboardShell>
   );

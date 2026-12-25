@@ -19,7 +19,8 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
-import { enumText, isolate, type Translate, dataName, errorText } from '@/components/display';
+import { enumText, isolate, type Translate, dataName } from '@/components/display';
+import { Banner, dashError, useTxt } from '@/components/dashboard-shared';
 
 const METHODS = [
   { value: 'CASH' },
@@ -43,6 +44,7 @@ function SummaryRow({ label, value, strong = false }: { label: string; value: st
 
 export default function PaymentsPage() {
   const { locale, t } = useLocale();
+  const x = useTxt();
   const memberships = useApi<{ data: any[] }>('/api/v1/admin/memberships?pageSize=100');
   const enrollments = useApi<{ data: any[] }>('/api/v1/admin/pt-enrollments?pageSize=100');
   const openMemberships = (memberships.data?.data ?? []).filter((m) => m.status !== 'CANCELLED');
@@ -197,7 +199,7 @@ export default function PaymentsPage() {
       const res = await api<{ data: any }>(`/api/v1/admin/payments/${row.id}/receipt`);
       setReceipt(res.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('app.could_not_load_the_receipt_1734c7'));
+      setError(dashError(err, locale));
     } finally {
       setReceiptLoadingId('');
     }
@@ -210,11 +212,7 @@ export default function PaymentsPage() {
   return (
     <div>
       <Notice>{notice}</Notice>
-      {error && (
-        <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
-          {errorText(t, locale, error)}
-        </p>
-      )}
+      {error && <Banner tone="danger">{error}</Banner>}
       <ListPage<any>
         key={refreshKey}
         title={t('app.payments_daef64')}
@@ -223,6 +221,11 @@ export default function PaymentsPage() {
         columns={[
           { label: t('app.receipt_d6d7c5'), render: (r) => <bdi dir="ltr">{r.receiptNumber}</bdi> },
           { label: t('app.member_858ba4'), render: (r) => r.membership?.member.name || r.ptEnrollment?.member.name || '—' },
+          {
+            label: x('البيان', 'Description'),
+            render: (r) => r.statement?.label
+              ?? (r.membership ? x('عضوية', 'Membership') : r.ptEnrollment ? x('باقة PT', 'PT package') : '—'),
+          },
           { label: t('app.amount_b2f406'), render: (r) => <bdi dir="ltr">{formatMoney(r.amount)}</bdi> },
           { label: t('app.method_4c3880'), render: (r) => methodLabel(r.method, t) },
           { label: t('app.paid_e0010a'), render: (r) => <bdi dir="ltr">{formatDate(r.paidAt)}</bdi> },
@@ -234,7 +237,7 @@ export default function PaymentsPage() {
                 <SmallButton disabled={receiptLoadingId === r.id} onClick={() => void showReceipt(r)}>
                   {receiptLoadingId === r.id ? t('app.loading_5f02f0') : t('app.receipt_d6d7c5')}
                 </SmallButton>
-                {r.status !== 'REFUNDED' && (
+                {['COMPLETED', 'PARTIALLY_REFUNDED'].includes(r.status) && Number(r.amount) - (r.refunds ?? []).reduce((sum: number, rf: any) => sum + Number(rf.amount), 0) > 0 && (
                   <SmallButton
                     variant="ghost"
                     onClick={() => {
@@ -379,7 +382,7 @@ export default function PaymentsPage() {
         open={refundConfirmOpen}
         title={t('app.check_before_refunding_e28c5c')}
         description={t('app.the_refund_is_saved_as_0b30ed')}
-        submitLabel={t('app.save_refund_bc92cb')}
+        submitLabel={x('أيوه، أكّد الاسترجاع', 'Yes, confirm refund')}
         pendingLabel={t('app.saving_eedf6b')}
         destructive
         onClose={closeRefundConfirm}
@@ -388,8 +391,14 @@ export default function PaymentsPage() {
         <div className="grid gap-2 rounded-lg bg-background p-4 text-sm">
           <SummaryRow label={t('app.member_858ba4')} value={refundMember} />
           <SummaryRow label={t('app.receipt_d6d7c5')} value={refunding?.receiptNumber ?? ''} />
+          {refunding && <SummaryRow label={x('الدفعة الأصلية', 'Original payment')} value={`${formatMoney(refunding.amount)} · ${methodLabel(refunding.method, t)} · ${formatDate(refunding.paidAt)}`} />}
+          {refunding && refundedSoFar > 0 && <SummaryRow label={x('استرجع قبل كده', 'Already refunded')} value={formatMoney(refundedSoFar)} />}
           <SummaryRow label={t('app.reason_fffcb4')} value={refundReason.trim()} />
-          <SummaryRow label={t('app.refund_76f0ed')} value={formatMoney(Number(refundAmount))} strong />
+          <SummaryRow label={x('هيرجع للعضو', 'Back to the member')} value={formatMoney(Number(refundAmount))} strong />
+          <p className="font-semibold text-danger-text">
+            {x('ده تأكيد نهائي: الاسترجاع هيتسجل كسجل جديد ومش هيتلغي من هنا، والدفعة الأصلية هتفضل في السجلات.',
+              'Final confirmation: the refund is saved as a new record and cannot be undone here; the original payment stays in the records.')}
+          </p>
           {refunding && Number(refundAmount) < refundable && (
             <p className="text-muted">
               {t('app.partial_refund_e98d6f')}{' '}<bdi dir="ltr">{formatMoney(refundable - Number(refundAmount))}</bdi>{' '}{t('app.stays_refundable_on_this_payment_17b454')}</p>
@@ -425,8 +434,15 @@ export default function PaymentsPage() {
                     : '—'
               }
             />
+            {receiptPayment.membership && (
+              <SummaryRow label={x('فترة العضوية', 'Membership period')} value={`${formatDate(receiptPayment.membership.startDate)} – ${formatDate(receiptPayment.membership.endDate)}`} />
+            )}
+            {receiptPayment.ptEnrollment && (
+              <SummaryRow label={x('باقة PT', 'PT package')} value={`${receiptPayment.ptEnrollment.purchasedSessions} ${x('حصة', 'sessions')} · ${x('صالحة لحد', 'valid until')} ${formatDate(receiptPayment.ptEnrollment.endsAt)}`} />
+            )}
             <SummaryRow label={t('app.method_4c3880')} value={methodLabel(receiptPayment.method, t)} />
             <SummaryRow label={t('app.paid_e0010a')} value={formatDateTime(receiptPayment.paidAt)} />
+            <SummaryRow label={t('app.status_ec53a8')} value={enumText(t, receiptPayment.status)} />
             <SummaryRow label={t('app.amount_b2f406')} value={formatMoney(receiptPayment.amount)} strong />
             {receiptRefunds.map((r) => (
               <SummaryRow
