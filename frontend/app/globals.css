@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* Design tokens — docs/DESIGN-SYSTEM.md §2.
+   المكونات بتستخدم التوكنز دي بس، عمرها ما تكتب لون صريح،
+   فالدارك مود بيبدل القيم بس. */
+:root {
+  --charcoal: #171a21;
+  --orange: #f97316;
+  --off-white: #f8fafc;
+  --grey: #64748b;
+  --green: #16a34a;
+  --red: #dc2626;
+  --amber: #eab308;
+  --background: var(--off-white);
+  --surface: #ffffff;
+  --foreground: var(--charcoal);
+  --muted: var(--grey);
+  --border: #e2e8f0;
+  --primary: var(--orange);
+  --primary-foreground: #ffffff;
+}
+
+.dark {
+  --background: #0f1116;
+  --surface: var(--charcoal);
+  --foreground: var(--off-white);
+  --muted: #94a3b8;
+  --border: #262b36;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-charcoal: var(--charcoal);
+  --color-success: var(--green);
+  --color-danger: var(--red);
+  --color-warning: var(--amber);
+  --font-sans: "Inter", "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

@@ -1,0 +1,14 @@
+{
+  "brand": { "name": "IRON HOUSE", "tagline": "Train Strong. Live Better." },
+  "nav": { "plans": "Plans", "personalTraining": "Personal Training", "trainers": "Trainers", "login": "Sign in" },
+  "home": {
+    "heroTitle": "Train strong. Live better.",
+    "heroText": "Memberships, personal training, attendance and payments — one professional system for the whole gym.",
+    "plansTitle": "Gym membership",
+    "plansText": "Train on your own with a plan that fits your schedule.",
+    "ptTitle": "Add a personal trainer",
+    "ptText": "Optional session packages with a coach of your choice, at extra cost.",
+    "trainersTitle": "Meet the coaches"
+  },
+  "common": { "loading": "Loading…", "empty": "Nothing here yet.", "error": "Something went wrong.", "retry": "Retry" }
+}

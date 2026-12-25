@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: gym-postgres
+    environment:
+      POSTGRES_USER: gym
+      POSTGRES_PASSWORD: gym_password
+      POSTGRES_DB: gym_management
+    ports:
+      - "5432:5432"
+    volumes:
+      - gym_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  gym_postgres_data:

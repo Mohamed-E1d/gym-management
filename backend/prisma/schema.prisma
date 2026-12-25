@@ -1,0 +1,478 @@
+// IRON HOUSE — PostgreSQL schema (Baseline V1.0, docs/DATABASE-DESIGN.md)
+// Prisma يحوّل الملف ده لجداول حقيقية بـmigrations، وبيولّد Client
+// نتعامل بيه من TypeScript بدل SQL يدوي. القيود اللي Prisma ما يعرفش
+// يعبّر عنها (exclusion / partial unique / check) موجودة SQL خام في
+// ملف الـmigration نفسه عشان تبقى versioned مع الـschema.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TRAINER
+  MEMBER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum MembershipStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  SUSPENDED
+}
+
+enum PtEnrollmentStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PtSessionStatus {
+  BOOKED
+  COMPLETED
+  CANCELLED
+  LATE_CANCELLED
+  NO_SHOW
+}
+
+enum PaymentMethod {
+  CASH
+  CARD_POS
+  INSTAPAY
+  BANK_TRANSFER
+}
+
+enum PaymentStatus {
+  COMPLETED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum CommissionStatus {
+  PENDING
+  PAID
+}
+
+enum CreditReason {
+  PURCHASE
+  COMPLETION
+  LATE_CANCEL
+  NO_SHOW
+  REFUND
+  ADJUSTMENT
+}
+
+// ---------- Identity & system ----------
+
+model User {
+  id                String          @id @default(uuid()) @db.Uuid
+  name              String
+  email             String          @unique
+  passwordHash      String          @map("password_hash")
+  role              Role
+  status            UserStatus      @default(ACTIVE)
+  phone             String?
+  dateOfBirth       DateTime?       @map("date_of_birth") @db.Date
+  gender            String?
+  // المدرب المسؤول عن العضو (اختياري) — العلاقة على trainer_profiles
+  assignedTrainerId String?         @map("assigned_trainer_id") @db.Uuid
+  assignedTrainer   TrainerProfile? @relation("AssignedMembers", fields: [assignedTrainerId], references: [userId], onDelete: SetNull)
+
+  trainerProfile       TrainerProfile?
+  sessions             Session[]
+  passwordResetTokens  PasswordResetToken[]
+  memberships          Membership[]                 @relation("MemberMemberships")
+  createdMemberships   Membership[]                 @relation("MembershipCreator")
+  ptEnrollments        PtEnrollment[]               @relation("MemberPtEnrollments")
+  createdPtEnrollments PtEnrollment[]               @relation("PtEnrollmentCreator")
+  ptSessions           PtSession[]                  @relation("MemberPtSessions")
+  cancelledPtSessions  PtSession[]                  @relation("PtSessionCanceller")
+  creditTransactions   PtSessionCreditTransaction[]
+  attendance           Attendance[]                 @relation("MemberAttendance")
+  recordedAttendance   Attendance[]                 @relation("AttendanceRecorder")
+  payments             Payment[]                    @relation("PaymentCreator")
+  refunds              Refund[]
+  payouts              TrainerPayout[]              @relation("PayoutCreator")
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+  createdAt            DateTime                     @default(now()) @map("created_at")
+  updatedAt            DateTime                     @updatedAt @map("updated_at")
+
+  @@index([role, status])
+  @@index([assignedTrainerId])
+  @@map("users")
+}
+
+// جلسات server-side: التوكن نفسه ما يتخزنش، بيتخزن الـhash بتاعه بس،
+// فلو الداتابيز اتسربت محدش يقدر يستخدم الجلسات.
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique @map("token_hash")
+  expiresAt  DateTime @map("expires_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String?  @map("actor_id") @db.Uuid
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([actorId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  isRead    Boolean  @default(false) @map("is_read")
+  entity    String?
+  entityId  String?  @map("entity_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+// صف واحد بس (id = 1): إعدادات الجيم اللي الأدمن يعدلها من غير كود
+model GymSettings {
+  id                      Int      @id @default(1)
+  gymName                 String   @default("IRON HOUSE") @map("gym_name")
+  currency                String   @default("EGP")
+  timezone                String   @default("Africa/Cairo")
+  defaultCommissionRate   Decimal  @default(40) @map("default_commission_rate") @db.Decimal(5, 2)
+  cancellationWindowHours Int      @default(12) @map("cancellation_window_hours")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  @@map("gym_settings")
+}
+
+// ---------- Membership ----------
+
+model MembershipPlan {
+  id           String       @id @default(uuid()) @db.Uuid
+  name         String
+  price        Decimal      @db.Decimal(10, 2)
+  durationDays Int          @map("duration_days")
+  description  String?
+  isActive     Boolean      @default(true) @map("is_active")
+  memberships  Membership[]
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  @@map("membership_plans")
+}
+
+model Membership {
+  id            String           @id @default(uuid()) @db.Uuid
+  memberId      String           @map("member_id") @db.Uuid
+  member        User             @relation("MemberMemberships", fields: [memberId], references: [id], onDelete: Cascade)
+  planId        String           @map("plan_id") @db.Uuid
+  plan          MembershipPlan   @relation(fields: [planId], references: [id])
+  startDate     DateTime         @map("start_date") @db.Date
+  endDate       DateTime         @map("end_date") @db.Date
+  status        MembershipStatus @default(PENDING_PAYMENT)
+  // Snapshot: السعر وقت الشراء — تغيير سعر الباقة بعدين ما يغيّرش التاريخ
+  priceSnapshot Decimal          @map("price_snapshot") @db.Decimal(10, 2)
+  createdById   String?          @map("created_by_id") @db.Uuid
+  createdBy     User?            @relation("MembershipCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  payments      Payment[]
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  @@index([memberId, status])
+  @@index([planId])
+  @@index([endDate])
+  @@map("memberships")
+}
+
+// ---------- Personal training ----------
+
+model TrainerProfile {
+  userId           String  @id @map("user_id") @db.Uuid
+  user             User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization   String?
+  experienceYears  Int     @default(0) @map("experience_years")
+  certifications   String?
+  bio              String?
+  // سعر الحصة الخاص بالمدرب ده — باقة الـPT بتتحسب منه
+  sessionPrice     Decimal @default(0) @map("session_price") @db.Decimal(10, 2)
+  maxActiveClients Int     @default(20) @map("max_active_clients")
+  acceptingClients Boolean @default(true) @map("accepting_clients")
+  commissionRate   Decimal @default(40) @map("commission_rate") @db.Decimal(5, 2)
+
+  assignedMembers User[]                @relation("AssignedMembers")
+  ptEnrollments   PtEnrollment[]
+  ptSessions      PtSession[]
+  availability    TrainerAvailability[]
+  commissions     TrainerCommission[]
+  payouts         TrainerPayout[]
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  @@map("trainer_profiles")
+}
+
+model PtPackage {
+  id              String         @id @default(uuid()) @db.Uuid
+  name            String
+  sessionCount    Int            @map("session_count")
+  validityDays    Int            @map("validity_days")
+  discountPercent Decimal        @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  durationMinutes Int            @default(60) @map("duration_minutes")
+  isActive        Boolean        @default(true) @map("is_active")
+  enrollments     PtEnrollment[]
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  @@map("pt_packages")
+}
+
+model PtEnrollment {
+  id                     String                       @id @default(uuid()) @db.Uuid
+  memberId               String                       @map("member_id") @db.Uuid
+  member                 User                         @relation("MemberPtEnrollments", fields: [memberId], references: [id], onDelete: Cascade)
+  trainerId              String                       @map("trainer_id") @db.Uuid
+  trainer                TrainerProfile               @relation(fields: [trainerId], references: [userId])
+  packageId              String                       @map("package_id") @db.Uuid
+  package                PtPackage                    @relation(fields: [packageId], references: [id])
+  // Snapshots وقت الشراء
+  purchasedSessions      Int                          @map("purchased_sessions")
+  sessionPriceSnapshot   Decimal                      @map("session_price_snapshot") @db.Decimal(10, 2)
+  discountSnapshot       Decimal                      @map("discount_snapshot") @db.Decimal(5, 2)
+  commissionRateSnapshot Decimal                      @map("commission_rate_snapshot") @db.Decimal(5, 2)
+  totalPrice             Decimal                      @map("total_price") @db.Decimal(10, 2)
+  startsAt               DateTime                     @map("starts_at")
+  endsAt                 DateTime                     @map("ends_at")
+  status                 PtEnrollmentStatus           @default(PENDING_PAYMENT)
+  createdById            String?                      @map("created_by_id") @db.Uuid
+  createdBy              User?                        @relation("PtEnrollmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  sessions               PtSession[]
+  creditTransactions     PtSessionCreditTransaction[]
+  payments               Payment[]
+  createdAt              DateTime                     @default(now()) @map("created_at")
+  updatedAt              DateTime                     @updatedAt @map("updated_at")
+
+  @@index([memberId, status])
+  @@index([trainerId, status])
+  @@index([endsAt])
+  @@map("pt_enrollments")
+}
+
+model PtSession {
+  id                 String                       @id @default(uuid()) @db.Uuid
+  enrollmentId       String                       @map("enrollment_id") @db.Uuid
+  enrollment         PtEnrollment                 @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  memberId           String                       @map("member_id") @db.Uuid
+  member             User                         @relation("MemberPtSessions", fields: [memberId], references: [id], onDelete: Cascade)
+  trainerId          String                       @map("trainer_id") @db.Uuid
+  trainer            TrainerProfile               @relation(fields: [trainerId], references: [userId])
+  startAt            DateTime                     @map("start_at")
+  endAt              DateTime                     @map("end_at")
+  status             PtSessionStatus              @default(BOOKED)
+  cancelReason       String?                      @map("cancel_reason")
+  cancelledById      String?                      @map("cancelled_by_id") @db.Uuid
+  cancelledBy        User?                        @relation("PtSessionCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  commissionAmount   Decimal?                     @map("commission_amount") @db.Decimal(10, 2)
+  commission         TrainerCommission?
+  creditTransactions PtSessionCreditTransaction[]
+  createdAt          DateTime                     @default(now()) @map("created_at")
+  updatedAt          DateTime                     @updatedAt @map("updated_at")
+
+  @@index([trainerId, startAt])
+  @@index([memberId, status])
+  @@index([enrollmentId])
+  @@map("pt_sessions")
+}
+
+model TrainerAvailability {
+  id        String         @id @default(uuid()) @db.Uuid
+  trainerId String         @map("trainer_id") @db.Uuid
+  trainer   TrainerProfile @relation(fields: [trainerId], references: [userId], onDelete: Cascade)
+  // 0 = Sunday ... 6 = Saturday (Africa/Cairo local time)
+  weekday   Int
+  startTime String         @map("start_time") // "HH:mm"
+  endTime   String         @map("end_time") // "HH:mm"
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  @@index([trainerId, weekday])
+  @@map("trainer_availability")
+}
+
+// سجل رصيد الحصص — append-only: كل حركة سطر جديد، مفيش تعديل ولا حذف.
+// الرصيد المتبقي = مجموع الـdelta.
+model PtSessionCreditTransaction {
+  id           String       @id @default(uuid()) @db.Uuid
+  enrollmentId String       @map("enrollment_id") @db.Uuid
+  enrollment   PtEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  delta        Int
+  reason       CreditReason
+  sessionId    String?      @map("session_id") @db.Uuid
+  session      PtSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  createdById  String?      @map("created_by_id") @db.Uuid
+  createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  @@index([enrollmentId])
+  @@map("pt_session_credit_transactions")
+}
+
+// ---------- Money ----------
+
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  // دفعة واحدة لخدمة واحدة بس: عضوية أو باقة PT — قيد CHECK في الـmigration
+  membershipId   String?       @map("membership_id") @db.Uuid
+  membership     Membership?   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  ptEnrollmentId String?       @map("pt_enrollment_id") @db.Uuid
+  ptEnrollment   PtEnrollment? @relation(fields: [ptEnrollmentId], references: [id], onDelete: Cascade)
+  amount         Decimal       @db.Decimal(10, 2)
+  method         PaymentMethod
+  status         PaymentStatus @default(COMPLETED)
+  paidAt         DateTime      @default(now()) @map("paid_at")
+  receiptNumber  String        @unique @map("receipt_number")
+  idempotencyKey String?       @unique @map("idempotency_key")
+  createdById    String?       @map("created_by_id") @db.Uuid
+  createdBy      User?         @relation("PaymentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  refunds        Refund[]
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  @@index([membershipId])
+  @@index([ptEnrollmentId])
+  @@index([paidAt])
+  @@map("payments")
+}
+
+model Refund {
+  id          String   @id @default(uuid()) @db.Uuid
+  paymentId   String   @map("payment_id") @db.Uuid
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  amount      Decimal  @db.Decimal(10, 2)
+  reason      String
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+model TrainerCommission {
+  id           String             @id @default(uuid()) @db.Uuid
+  trainerId    String             @map("trainer_id") @db.Uuid
+  trainer      TrainerProfile     @relation(fields: [trainerId], references: [userId])
+  // unique: الحصة الواحدة عمولة واحدة بس
+  sessionId    String             @unique @map("session_id") @db.Uuid
+  session      PtSession          @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  amount       Decimal            @db.Decimal(10, 2)
+  rateSnapshot Decimal            @map("rate_snapshot") @db.Decimal(5, 2)
+  status       CommissionStatus   @default(PENDING)
+  payoutItem   TrainerPayoutItem?
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  @@index([trainerId, status])
+  @@map("trainer_commissions")
+}
+
+model TrainerPayout {
+  id          String              @id @default(uuid()) @db.Uuid
+  trainerId   String              @map("trainer_id") @db.Uuid
+  trainer     TrainerProfile      @relation(fields: [trainerId], references: [userId])
+  totalAmount Decimal             @map("total_amount") @db.Decimal(10, 2)
+  method      PaymentMethod
+  paidAt      DateTime            @default(now()) @map("paid_at")
+  createdById String?             @map("created_by_id") @db.Uuid
+  createdBy   User?               @relation("PayoutCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  items       TrainerPayoutItem[]
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+
+  @@index([trainerId])
+  @@map("trainer_payouts")
+}
+
+model TrainerPayoutItem {
+  id           String            @id @default(uuid()) @db.Uuid
+  payoutId     String            @map("payout_id") @db.Uuid
+  payout       TrainerPayout     @relation(fields: [payoutId], references: [id], onDelete: Cascade)
+  // unique: العمولة تتصرف مرة واحدة بس
+  commissionId String            @unique @map("commission_id") @db.Uuid
+  commission   TrainerCommission @relation(fields: [commissionId], references: [id])
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  @@index([payoutId])
+  @@map("trainer_payout_items")
+}
+
+// ---------- Attendance ----------
+
+model Attendance {
+  id           String    @id @default(uuid()) @db.Uuid
+  memberId     String    @map("member_id") @db.Uuid
+  member       User      @relation("MemberAttendance", fields: [memberId], references: [id], onDelete: Cascade)
+  checkInAt    DateTime  @default(now()) @map("check_in_at")
+  checkOutAt   DateTime? @map("check_out_at")
+  recordedById String?   @map("recorded_by_id") @db.Uuid
+  recordedBy   User?     @relation("AttendanceRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([memberId, checkInAt])
+  @@map("attendance")
+}
