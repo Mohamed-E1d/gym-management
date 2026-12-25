@@ -11,11 +11,13 @@ import { adminRouter } from './modules/admin/routes';
 import { trainerRouter } from './modules/trainer/routes';
 import { memberRouter } from './modules/member/routes';
 import { notificationsRouter } from './modules/notifications/routes';
+import { webhooksRouter } from './modules/webhooks/routes';
 
 // Modular monolith: تطبيق واحد، وحدات منفصلة لكل دور —
 // من غير تعقيد microservices (docs/PRD.md §3)
 export const app = express();
 
+app.disable('x-powered-by');
 app.use(helmet());
 app.use(
   cors({
@@ -23,7 +25,15 @@ app.use(
     credentials: true, // الكوكيز لازم تعدي بين الفرونت والباك
   }),
 );
-app.use(express.json());
+// حد لحجم الـbody + الاحتفاظ بالنسخة الخام للتحقق من توقيع الـwebhook
+app.use(
+  express.json({
+    limit: '100kb',
+    verify: (req, _res, buf) => {
+      (req as typeof req & { rawBody?: Buffer }).rawBody = buf;
+    },
+  }),
+);
 app.use(csrfProtection);
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'iron-house-api' }));
@@ -34,6 +44,7 @@ app.use('/api/v1/admin', adminRouter);
 app.use('/api/v1/trainer', trainerRouter);
 app.use('/api/v1/member', memberRouter);
 app.use('/api/v1/notifications', notificationsRouter);
+app.use('/api/v1/webhooks', webhooksRouter);
 
 app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found')));
 

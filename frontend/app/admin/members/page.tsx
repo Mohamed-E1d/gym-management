@@ -35,6 +35,10 @@ type TrainerOption = {
 const emptyForm = { name: '', email: '', password: '', phone: '' };
 
 export default function Page() {
+  const [query, setQuery] = useState('');
+  const [searchText, setSearchText] = useState('');
+  useEffect(() => { const id = setTimeout(() => { setQuery(searchText.trim()); setPage(1); }, 400); return () => clearTimeout(id); }, [searchText]);
+  const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [notice, setNotice] = useState('');
   const [pageError, setPageError] = useState('');
@@ -83,7 +87,7 @@ export default function Page() {
     <>
       <Notice>{notice}</Notice>
       {pageError && (
-        <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">
+        <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
           {pageError}
         </p>
       )}
@@ -91,8 +95,18 @@ export default function Page() {
         key={refresh}
         title="Members"
         description="Member accounts, their membership status, and who trains them."
-        endpoint="/api/v1/admin/members?pageSize=50"
+        endpoint={`/api/v1/admin/members?q=${encodeURIComponent(query)}&page=${page}&pageSize=20`}
+        page={page}
+        pageSize={20}
+        onPageChange={setPage}
+        emptyText={query ? `No members match “${query}”.` : 'No members yet. Add the first one.'}
         actions={
+          <>
+          <div className="w-56">
+            <label htmlFor="member-search" className="sr-only">Search members by name, email or phone</label>
+            <Input id="member-search" type="search" placeholder="Search name, email, phone…"
+              value={searchText} onChange={(e) => setSearchText(e.target.value)} />
+          </div>
           <Button
             onClick={() => {
               setCreateForm(emptyForm);
@@ -101,6 +115,7 @@ export default function Page() {
           >
             Add member
           </Button>
+          </>
         }
         columns={[
           { label: 'Name', render: (r) => r.name },

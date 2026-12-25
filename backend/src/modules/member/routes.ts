@@ -2,10 +2,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../prisma';
 import { asyncHandler } from '../../lib/http';
-import { forbidden, notFound } from '../../lib/errors';
+import { ApiError, forbidden, notFound } from '../../lib/errors';
+import { config } from '../../config';
+import { cairoLocalToUtc, formatDate } from '../../lib/dates';
+import { audit } from '../../lib/audit';
 import { authenticate, authorize, publicUser } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { activeMembershipFor } from '../../services/memberships';
+import { activeMembershipFor, membershipBalance } from '../../services/memberships';
+import { createCheckout, processPaymentResult } from '../../services/payments';
+import { bookClass, cancelClassBooking, listClasses } from '../../services/classes';
 import { bookSession, memberCancelSession, remainingCredit } from '../../services/pt';
 import { createMembershipFor, createPtEnrollmentFor } from '../admin/routes';
 
@@ -57,21 +62,42 @@ memberRouter.patch(
 memberRouter.get(
   '/membership',
   asyncHandler(async (req, res) => {
-    const data = await prisma.membership.findMany({
+    const memberships = await prisma.membership.findMany({
       where: { memberId: req.user!.id },
       include: { plan: true, payments: { include: { refunds: true } } },
       orderBy: { endDate: 'desc' },
     });
+    // المستحقات ظاهرة دايمًا — خصوصًا مع التقسيط بعد التفعيل
+    const data = await Promise.all(
+      memberships.map(async (m) => {
+        const balance = await prisma.$transaction((tx) => membershipBalance(tx, m.id));
+        return {
+          ...m,
+          paidTotal: balance?.paidTotal,
+          outstanding: balance?.outstanding,
+          startDateDisplay: formatDate(m.startDate),
+          endDateDisplay: formatDate(m.endDate),
+        };
+      }),
+    );
     return res.json({ data });
   }),
 );
 
 memberRouter.post(
   '/membership/request',
-  validate(z.object({ planId: z.string().uuid() }).strict()),
+  validate(z.object({
+    planId: z.string().uuid(),
+    installmentCount: z.number().int().min(1).max(12).optional(),
+    familySize: z.number().int().min(1).max(20).optional(),
+  }).strict()),
   asyncHandler(async (req, res) => {
-    // اختيار الباقة بينشئ طلب PENDING_PAYMENT — الأدمن بيسجل الدفع
-    const membership = await createMembershipFor(req.user!.id, req.body.planId, req.user!.id);
+    // اختيار الباقة بينشئ طلب PENDING_PAYMENT — الدفع أونلاين أو عند الأدمن
+    const membership = await createMembershipFor(req.user!.id, req.body.planId, req.user!.id, {
+      installmentCount: req.body.installmentCount,
+      familySize: req.body.familySize,
+    });
+    await audit(req.user!.id, 'MEMBERSHIP_REQUESTED', 'membership', membership.id);
     return res.status(201).json({ data: membership });
   }),
 );
@@ -139,6 +165,7 @@ memberRouter.post(
     const enrollment = await createPtEnrollmentFor(
       req.user!.id, req.body.trainerId, req.body.packageId, req.user!.id,
     );
+    await audit(req.user!.id, 'PT_ENROLLMENT_REQUESTED', 'pt_enrollment', enrollment.id);
     return res.status(201).json({ data: enrollment });
   }),
 );
@@ -215,5 +242,142 @@ memberRouter.get(
       orderBy: { paidAt: 'desc' },
     });
     return res.json({ data });
+  }),
+);
+
+// ---------- QR ----------
+memberRouter.get(
+  '/qr',
+  asyncHandler(async (req, res) => res.json({ qrToken: req.user!.qrToken })),
+);
+
+// ---------- Online checkout (sandbox) ----------
+const checkoutSchema = z
+  .object({
+    membershipId: z.string().uuid().optional(),
+    ptEnrollmentId: z.string().uuid().optional(),
+  })
+  .strict()
+  .refine((d) => Boolean(d.membershipId) !== Boolean(d.ptEnrollmentId), {
+    message: 'Send exactly one of membershipId or ptEnrollmentId',
+  });
+
+memberRouter.post(
+  '/checkout',
+  validate(checkoutSchema),
+  asyncHandler(async (req, res) => {
+    const payment = await createCheckout(req.user!.id, req.body);
+    return res.status(201).json({
+      paymentId: payment.id,
+      checkoutUrl: `/checkout/sandbox?paymentId=${payment.id}`,
+      amount: payment.amount,
+      provider: payment.provider,
+      status: payment.status,
+    });
+  }),
+);
+
+// محاكاة نتيجة الدفع للديـمو — بتعدي بنفس منطق الـwebhook داخليًا.
+// في الإنتاج مقفولة إلا لو SANDBOX_PAYMENTS_ENABLED=true صراحةً.
+memberRouter.post(
+  '/checkout/simulate',
+  validate(z.object({
+    paymentId: z.string().uuid(),
+    result: z.enum(['success', 'failed']),
+  }).strict()),
+  asyncHandler(async (req, res) => {
+    if (!config.sandboxPaymentsEnabled) {
+      throw new ApiError(403, 'SANDBOX_DISABLED', 'Sandbox payments are disabled');
+    }
+    const payment = await prisma.payment.findUnique({
+      where: { id: req.body.paymentId },
+      include: { membership: true, ptEnrollment: true },
+    });
+    if (!payment) throw notFound('Payment');
+    const ownerId = payment.membership?.memberId ?? payment.ptEnrollment?.memberId;
+    if (ownerId !== req.user!.id) throw forbidden();
+    const result = await processPaymentResult({
+      paymentId: payment.id,
+      status: req.body.result,
+      actorId: req.user!.id,
+    });
+    return res.json({
+      ok: true,
+      paymentId: result.payment.id,
+      status: result.payment.status,
+      alreadyProcessed: result.alreadyProcessed,
+    });
+  }),
+);
+
+// ---------- Group classes ----------
+memberRouter.get(
+  '/classes',
+  asyncHandler(async (req, res) => res.json({ data: await listClasses(req.user!.id) })),
+);
+
+memberRouter.post(
+  '/classes/:id/book',
+  asyncHandler(async (req, res) => {
+    const { booking } = await bookClass(req.user!.id, req.params.id);
+    return res.status(201).json({ data: booking });
+  }),
+);
+
+memberRouter.post(
+  '/classes/:id/cancel',
+  asyncHandler(async (req, res) => {
+    const { booking } = await cancelClassBooking(req.user!.id, req.params.id);
+    return res.json({ data: booking });
+  }),
+);
+
+// ---------- PT availability slots ----------
+// مواعيد متاحة في يوم معين: نوافذ توفر المدرب ناقص الحصص المحجوزة،
+// حصص 60 دقيقة بتبدأ كل ساعة من بداية النافذة (توقيت القاهرة).
+memberRouter.get(
+  '/pt/trainers/:trainerId/slots',
+  asyncHandler(async (req, res) => {
+    const date = typeof req.query.date === 'string' ? req.query.date : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Query param date must be YYYY-MM-DD');
+    }
+    const trainer = await prisma.trainerProfile.findUnique({
+      where: { userId: req.params.trainerId },
+    });
+    if (!trainer) throw notFound('Trainer');
+    const [y, m, d] = date.split('-').map(Number);
+    const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const windows = await prisma.trainerAvailability.findMany({
+      where: { trainerId: req.params.trainerId, weekday },
+      orderBy: { startTime: 'asc' },
+    });
+    const dayStart = cairoLocalToUtc(date, '00:00');
+    const dayEnd = new Date(dayStart.getTime() + 86_400_000);
+    const booked = await prisma.ptSession.findMany({
+      where: {
+        trainerId: req.params.trainerId,
+        status: 'BOOKED',
+        startAt: { lt: dayEnd },
+        endAt: { gt: dayStart },
+      },
+      select: { startAt: true, endAt: true },
+    });
+    const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const toTime = (mins: number) =>
+      `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+    const slots = [];
+    for (const w of windows) {
+      for (let start = toMinutes(w.startTime); start + 60 <= toMinutes(w.endTime); start += 60) {
+        const startAt = cairoLocalToUtc(date, toTime(start));
+        const endAt = new Date(startAt.getTime() + 3_600_000);
+        if (startAt <= new Date()) continue;
+        const taken = booked.some((b) => b.startAt < endAt && b.endAt > startAt);
+        if (!taken) {
+          slots.push({ startAt, endAt, startTime: toTime(start), endTime: toTime(start + 60) });
+        }
+      }
+    }
+    return res.json({ data: { date, dateDisplay: formatDate(dayStart), slots } });
   }),
 );

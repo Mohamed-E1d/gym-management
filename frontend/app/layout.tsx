@@ -6,6 +6,7 @@ import '@fontsource/inter/800.css';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
 import './globals.css';
+import { LocaleProvider } from '@/lib/i18n';
 
 export const metadata: Metadata = {
   title: 'IRON HOUSE — Train Strong. Live Better.',
@@ -19,11 +20,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* تطبيق الثيم قبل الرسم عشان ما يحصلش وميض */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('iron-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`,
+            __html: `try{if(localStorage.getItem('iron-theme')==='dark')document.documentElement.classList.add('dark');var l=localStorage.getItem('iron-locale');if(l==='ar'){document.documentElement.lang='ar';document.documentElement.dir='rtl'}}catch(e){}`,
           }}
         />
       </head>
-      <body>{children}</body>
+      <body><LocaleProvider>{children}</LocaleProvider></body>
     </html>
   );
 }

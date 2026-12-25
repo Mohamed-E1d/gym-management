@@ -51,13 +51,14 @@ export default function LoginPage() {
               <Label htmlFor="password">Password</Label>
               <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
-            {error && <p className="rounded-lg bg-danger/10 p-3 text-sm font-semibold text-danger">{error}</p>}
+            {error && <p className="rounded-lg bg-danger/10 p-3 text-sm font-semibold text-danger-text">{error}</p>}
             <Button type="submit" disabled={pending}>
               {pending ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
-          <p className="mt-4 text-sm">
-            <Link href="/forgot-password" className="font-semibold text-primary">Forgot password?</Link>
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 text-sm">
+            <Link href="/forgot-password" className="inline-flex min-h-11 items-center font-semibold text-primary-text">Forgot password?</Link>
+            <Link href="/signup" className="inline-flex min-h-11 items-center font-semibold text-primary-text">New here? Create an account</Link>
           </p>
           <p className="mt-4 rounded-lg bg-background p-3 text-sm text-muted">
             Demo accounts (password <strong>Demo123!</strong>): admin@ironhouse.local,

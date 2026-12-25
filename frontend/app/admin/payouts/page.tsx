@@ -153,7 +153,7 @@ export default function PayoutsPage() {
 
         {trainerId && loadingPending && <p className="text-sm text-muted">Loading pending commissions…</p>}
         {trainerId && pendingError && (
-          <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">
+          <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
             {pendingError}
           </p>
         )}

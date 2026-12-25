@@ -5,11 +5,13 @@ import { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
-import { api } from '@/lib/api';
+import { api, startCheckout } from '@/lib/api';
+import { useRouter } from 'next/navigation';
 import { useApi } from '@/lib/use-api';
 import { formatMoney } from '@/lib/format';
 
 export default function MemberTrainersPage() {
+  const router = useRouter();
   const { data, error, loading, reload } = useApi<{ data: { trainers: any[]; packages: any[] } }>(
     '/api/v1/member/pt/trainers',
   );
@@ -22,11 +24,13 @@ export default function MemberTrainersPage() {
   async function request(trainerId: string, packageId: string) {
     setMessage('');
     try {
-      await api('/api/v1/member/pt/request', {
+      const res = await api<any>('/api/v1/member/pt/request', {
         method: 'POST',
         body: JSON.stringify({ trainerId, packageId }),
       });
-      setMessage('Package requested. Pay at the front desk to activate it.');
+      const ptEnrollmentId = res.data?.id ?? res.id;
+      if (ptEnrollmentId) { router.push(await startCheckout({ ptEnrollmentId })); return; }
+      setMessage('Package requested. Pay for it from your personal training page.');
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Request failed');
     }
@@ -62,14 +66,14 @@ export default function MemberTrainersPage() {
                       disabled={!trainer.acceptingClients}
                       onClick={() => request(trainer.userId, pkg.id)}
                     >
-                      Request
+                      Buy & pay online
                     </Button>
                   </div>
                 );
               })}
             </div>
             {!trainer.acceptingClients && (
-              <p className="mt-2 text-sm font-semibold text-danger">Fully booked</p>
+              <p className="mt-2 text-sm font-semibold text-danger-text">Fully booked</p>
             )}
           </Card>
         ))}

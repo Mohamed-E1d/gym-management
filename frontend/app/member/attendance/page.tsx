@@ -2,18 +2,23 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ListPage } from '@/components/list-page';
-import { StatusBadge } from '@/components/ui/badge';
-import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { MemberQrCard } from '@/components/member-qr';
+import { formatDateTime } from '@/lib/format';
 
 export default function Page() {
   return (
-    <ListPage<any>
-      title="Attendance"
-      endpoint="/api/v1/member/attendance"
-      columns={[
-        { label: 'Check in', render: (r: any) => formatDateTime(r.checkInAt) },
-        { label: 'Check out', render: (r: any) => formatDateTime(r.checkOutAt) },
-      ]}
-    />
+    <div className="grid gap-2">
+      <MemberQrCard />
+      <ListPage<any>
+        title="Attendance"
+        description="Your check-ins at the front desk."
+        endpoint="/api/v1/member/attendance"
+        emptyText="No visits yet — your first check-in will show up here."
+        columns={[
+          { label: 'Check in', render: (r: any) => formatDateTime(r.checkInAt) },
+          { label: 'Check out', render: (r: any) => (r.checkOutAt ? formatDateTime(r.checkOutAt) : 'Still in the gym') },
+        ]}
+      />
+    </div>
   );
 }

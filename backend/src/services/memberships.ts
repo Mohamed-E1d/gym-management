@@ -5,13 +5,14 @@ import { notify } from '../lib/notify';
 
 type Tx = Prisma.TransactionClient;
 
-// المدفوع فعليًا = مجموع الدفعات − مجموع المسترجعات
+// المدفوع فعليًا = مجموع الدفعات المكتملة − مجموع المسترجعات.
+// الدفعات PENDING/FAILED (أونلاين لسه ما اكتملش) ما تتحسبش أبدًا.
 export async function paidTotal(
   tx: Tx,
   target: { membershipId?: string; ptEnrollmentId?: string },
 ): Promise<Prisma.Decimal> {
   const payments = await tx.payment.findMany({
-    where: target,
+    where: { ...target, status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
     include: { refunds: true },
   });
   return payments.reduce((sum, p) => {
@@ -20,12 +21,24 @@ export async function paidTotal(
   }, new Prisma.Decimal(0));
 }
 
-// التفعيل بعد سداد 100% بس — الدفع الجزئي ما يفعّلش
+// قاعدة التفعيل: السداد الكامل، أو — في التقسيط — سداد القسط الأول
+// على الأقل (والباقي يفضل مستحقات ظاهرة في بيانات العضوية).
+export function membershipActivationThreshold(m: {
+  priceSnapshot: Prisma.Decimal;
+  installmentCount: number | null;
+  installmentAmount: Prisma.Decimal | null;
+}): Prisma.Decimal {
+  if (m.installmentCount && m.installmentCount > 1 && m.installmentAmount) {
+    return m.installmentAmount;
+  }
+  return m.priceSnapshot;
+}
+
 export async function maybeActivateMembership(tx: Tx, membershipId: string) {
   const membership = await tx.membership.findUnique({ where: { id: membershipId } });
   if (!membership || membership.status !== 'PENDING_PAYMENT') return membership;
   const paid = await paidTotal(tx, { membershipId });
-  if (paid.gte(membership.priceSnapshot)) {
+  if (paid.gte(membershipActivationThreshold(membership))) {
     const activated = await tx.membership.update({
       where: { id: membershipId },
       data: { status: 'ACTIVE' },
@@ -82,4 +95,17 @@ export async function activeMembershipFor(memberId: string) {
     orderBy: { endDate: 'desc' },
   });
   return memberships.find((m) => isMembershipActive(m)) ?? null;
+}
+
+// المستحقات المتبقية على عضوية (بتظهر حتى بعد التفعيل بالتقسيط)
+export async function membershipBalance(tx: Tx, membershipId: string) {
+  const membership = await tx.membership.findUnique({ where: { id: membershipId } });
+  if (!membership) return null;
+  const paid = await paidTotal(tx, { membershipId });
+  const outstanding = membership.priceSnapshot.minus(paid);
+  return {
+    paidTotal: paid,
+    outstanding: outstanding.gt(0) ? outstanding : new Prisma.Decimal(0),
+    balance: outstanding,
+  };
 }

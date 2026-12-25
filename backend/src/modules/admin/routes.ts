@@ -17,6 +17,9 @@ import {
   paidTotal,
 } from '../../services/memberships';
 import { assertTrainerCanAccept, cancelSessionFree, remainingCredit } from '../../services/pt';
+import { emailReceipt, receiptNumber } from '../../services/payments';
+import { expiringMemberships, runRenewalReminders } from '../../services/reminders';
+import { formatDate } from '../../lib/dates';
 
 export const adminRouter = Router();
 adminRouter.use(authenticate, authorize('ADMIN'));
@@ -263,6 +266,7 @@ adminRouter.put(
   validate(availabilitySchema),
   asyncHandler(async (req, res) => {
     const data = await replaceAvailability(req.params.id, req.body.windows);
+    await audit(req.user!.id, 'TRAINER_AVAILABILITY_UPDATED', 'trainer', req.params.id);
     return res.json({ data });
   }),
 );
@@ -274,6 +278,8 @@ const planSchema = z.object({
   durationDays: z.number().int().positive(),
   description: z.string().optional(),
   isActive: z.boolean().default(true),
+  isFamily: z.boolean().default(false),
+  maxFamilyMembers: z.number().int().positive().max(20).optional(),
 }).strict();
 
 adminRouter.get(
@@ -289,6 +295,7 @@ adminRouter.post(
   validate(planSchema),
   asyncHandler(async (req, res) => {
     const plan = await prisma.membershipPlan.create({ data: req.body });
+    await audit(req.user!.id, 'PLAN_CREATED', 'membership_plan', plan.id);
     return res.status(201).json({ data: plan });
   }),
 );
@@ -324,9 +331,28 @@ adminRouter.get(
   }),
 );
 
-export async function createMembershipFor(memberId: string, planId: string, createdById: string | null) {
+export async function createMembershipFor(
+  memberId: string,
+  planId: string,
+  createdById: string | null,
+  options: { installmentCount?: number; familySize?: number } = {},
+) {
   const plan = await prisma.membershipPlan.findUnique({ where: { id: planId } });
   if (!plan || !plan.isActive) throw notFound('Membership plan');
+  const familySize = options.familySize ?? (plan.isFamily ? 1 : null);
+  if (plan.isFamily) {
+    if (plan.maxFamilyMembers && (familySize ?? 1) > plan.maxFamilyMembers) {
+      throw conflict('FAMILY_SIZE_EXCEEDED', `This family plan covers up to ${plan.maxFamilyMembers} members`);
+    }
+  } else if (options.familySize && options.familySize > 1) {
+    throw conflict('NOT_FAMILY_PLAN', 'This plan is not a family plan');
+  }
+  const installmentCount = options.installmentCount && options.installmentCount > 1
+    ? options.installmentCount
+    : null;
+  const installmentAmount = installmentCount
+    ? plan.price.div(installmentCount).toDecimalPlaces(2, Prisma.Decimal.ROUND_UP)
+    : null;
   const current = await prisma.membership.findFirst({
     where: { memberId, status: 'ACTIVE' },
     orderBy: { endDate: 'desc' },
@@ -342,6 +368,9 @@ export async function createMembershipFor(memberId: string, planId: string, crea
       ...window,
       status: 'PENDING_PAYMENT',
       priceSnapshot: plan.price,
+      familySize,
+      installmentCount,
+      installmentAmount,
       createdById,
     },
     include: { plan: true },
@@ -350,11 +379,41 @@ export async function createMembershipFor(memberId: string, planId: string, crea
 
 adminRouter.post(
   '/memberships',
-  validate(z.object({ memberId: uuid, planId: uuid }).strict()),
+  validate(z.object({
+    memberId: uuid,
+    planId: uuid,
+    installmentCount: z.number().int().min(1).max(12).optional(),
+    familySize: z.number().int().min(1).max(20).optional(),
+  }).strict()),
   asyncHandler(async (req, res) => {
-    const membership = await createMembershipFor(req.body.memberId, req.body.planId, req.user!.id);
+    const membership = await createMembershipFor(req.body.memberId, req.body.planId, req.user!.id, {
+      installmentCount: req.body.installmentCount,
+      familySize: req.body.familySize,
+    });
     await audit(req.user!.id, 'MEMBERSHIP_CREATED', 'membership', membership.id);
     return res.status(201).json({ data: membership });
+  }),
+);
+
+adminRouter.get(
+  '/memberships/expiring',
+  asyncHandler(async (req, res) => {
+    const days = Math.min(90, Math.max(1, Number(req.query.days) || 7));
+    const rows = await expiringMemberships(days);
+    return res.json({
+      data: rows.map((m) => ({
+        membershipId: m.id,
+        memberId: m.memberId,
+        memberName: m.member.name,
+        email: m.member.email,
+        phone: m.member.phone,
+        planName: m.plan.name,
+        endDate: m.endDate,
+        endDateDisplay: m.endDateDisplay,
+        daysLeft: m.daysLeft,
+        whatsappUrl: m.whatsappUrl,
+      })),
+    });
   }),
 );
 
@@ -367,8 +426,16 @@ adminRouter.get(
     });
     if (!membership) throw notFound('Membership');
     const paid = await prisma.$transaction((tx) => paidTotal(tx, { membershipId: membership.id }));
+    const balance = membership.priceSnapshot.minus(paid);
     return res.json({
-      data: { ...membership, paidTotal: paid, balance: membership.priceSnapshot.minus(paid) },
+      data: {
+        ...membership,
+        paidTotal: paid,
+        balance,
+        outstanding: balance.gt(0) ? balance : new Prisma.Decimal(0),
+        startDateDisplay: formatDate(membership.startDate),
+        endDateDisplay: formatDate(membership.endDate),
+      },
     });
   }),
 );
@@ -380,6 +447,7 @@ adminRouter.post(
     const current = await prisma.membership.findUnique({ where: { id: req.params.id } });
     if (!current) throw notFound('Membership');
     const membership = await createMembershipFor(current.memberId, req.body.planId, req.user!.id);
+    await audit(req.user!.id, 'MEMBERSHIP_RENEWED', 'membership', membership.id, { fromMembershipId: current.id });
     return res.status(201).json({ data: membership });
   }),
 );
@@ -393,6 +461,86 @@ adminRouter.post(
       data: { status: 'CANCELLED' },
     });
     await audit(req.user!.id, 'MEMBERSHIP_CANCELLED', 'membership', membership.id);
+    return res.json({ data: membership });
+  }),
+);
+
+// تجميد: العضوية النشطة بس. أيام التجميد المتفق عليها بتتخزن،
+// وendDate بيتمدد بنفس العدد عند فك التجميد — العضو ما يخسرش أيام.
+adminRouter.post(
+  '/memberships/:id/freeze',
+  validate(z.object({ days: z.number().int().min(1).max(365) }).strict()),
+  asyncHandler(async (req, res) => {
+    const current = await prisma.membership.findUnique({ where: { id: req.params.id } });
+    if (!current) throw notFound('Membership');
+    if (current.status !== 'ACTIVE') {
+      throw conflict('MEMBERSHIP_NOT_ACTIVE', 'Only an active membership can be frozen');
+    }
+    const membership = await prisma.membership.update({
+      where: { id: current.id },
+      data: { status: 'FROZEN', frozenAt: new Date(), frozenDays: req.body.days },
+    });
+    await audit(req.user!.id, 'MEMBERSHIP_FROZEN', 'membership', membership.id, { days: req.body.days });
+    await notify(current.memberId, 'MEMBERSHIP_FROZEN', 'Membership frozen',
+      `Your membership is frozen for ${req.body.days} days. Your end date will move by the same number of days.`,
+      'membership', membership.id);
+    return res.json({ data: membership });
+  }),
+);
+
+adminRouter.post(
+  '/memberships/:id/unfreeze',
+  asyncHandler(async (req, res) => {
+    const current = await prisma.membership.findUnique({ where: { id: req.params.id } });
+    if (!current) throw notFound('Membership');
+    if (current.status !== 'FROZEN') {
+      throw conflict('MEMBERSHIP_NOT_FROZEN', 'This membership is not frozen');
+    }
+    const membership = await prisma.membership.update({
+      where: { id: current.id },
+      data: {
+        status: 'ACTIVE',
+        endDate: new Date(current.endDate.getTime() + current.frozenDays * 86_400_000),
+        frozenAt: null,
+      },
+    });
+    await audit(req.user!.id, 'MEMBERSHIP_UNFROZEN', 'membership', membership.id, {
+      extendedDays: current.frozenDays,
+      newEndDate: formatDate(membership.endDate),
+    });
+    await notify(current.memberId, 'MEMBERSHIP_UNFROZEN', 'Membership active again',
+      `Your membership is active again and now ends on ${formatDate(membership.endDate)}.`,
+      'membership', membership.id);
+    return res.json({ data: { ...membership, endDateDisplay: formatDate(membership.endDate) } });
+  }),
+);
+
+// نقل عضوية لعضو تاني — سجل الدفعات بيتنقل معاها، والتاريخ محفوظ في الـaudit
+adminRouter.post(
+  '/memberships/:id/transfer',
+  validate(z.object({ toMemberId: uuid }).strict()),
+  asyncHandler(async (req, res) => {
+    const current = await prisma.membership.findUnique({ where: { id: req.params.id } });
+    if (!current) throw notFound('Membership');
+    if (current.memberId === req.body.toMemberId) {
+      throw conflict('SAME_MEMBER', 'Membership already belongs to this member');
+    }
+    const target = await prisma.user.findFirst({
+      where: { id: req.body.toMemberId, role: 'MEMBER', status: 'ACTIVE' },
+    });
+    if (!target) throw notFound('Member');
+    const membership = await prisma.membership.update({
+      where: { id: current.id },
+      data: { memberId: target.id },
+      include: { plan: true, member: { select: { name: true, email: true } } },
+    });
+    await audit(req.user!.id, 'MEMBERSHIP_TRANSFERRED', 'membership', membership.id, {
+      fromMemberId: current.memberId,
+      toMemberId: target.id,
+    });
+    await notify(target.id, 'MEMBERSHIP_TRANSFERRED', 'Membership transferred to you',
+      `A ${membership.plan.name} membership ending ${formatDate(membership.endDate)} is now yours.`,
+      'membership', membership.id);
     return res.json({ data: membership });
   }),
 );
@@ -420,6 +568,7 @@ adminRouter.post(
   validate(ptPackageSchema),
   asyncHandler(async (req, res) => {
     const pkg = await prisma.ptPackage.create({ data: req.body });
+    await audit(req.user!.id, 'PT_PACKAGE_CREATED', 'pt_package', pkg.id);
     return res.status(201).json({ data: pkg });
   }),
 );
@@ -429,6 +578,7 @@ adminRouter.patch(
   validate(ptPackageSchema.partial()),
   asyncHandler(async (req, res) => {
     const pkg = await prisma.ptPackage.update({ where: { id: req.params.id }, data: req.body });
+    await audit(req.user!.id, 'PT_PACKAGE_UPDATED', 'pt_package', pkg.id, req.body);
     return res.json({ data: pkg });
   }),
 );
@@ -614,9 +764,60 @@ adminRouter.post(
         data: { memberId: member.id, recordedById: req.user!.id },
         include: { member: { select: { name: true } } },
       });
+      await audit(req.user!.id, 'ATTENDANCE_CHECK_IN', 'attendance', attendance.id, { memberId: member.id });
       return res.status(201).json({ data: attendance });
     } catch (err) {
       // الفهرس الجزئي في الداتابيز: حضور مفتوح واحد بس لكل عضو
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw conflict('ALREADY_CHECKED_IN', 'This member is already checked in');
+      }
+      throw err;
+    }
+  }),
+);
+
+// مسح QR عند الباب: لو فيه حضور مفتوح يبقى check-out، غير كده check-in
+// بنفس قواعد الحضور اليدوي (عضوية نشطة، حساب مش موقوف، منع التكرار).
+adminRouter.post(
+  '/attendance/scan',
+  validate(z.object({ qrToken: z.string().min(1) }).strict()),
+  asyncHandler(async (req, res) => {
+    const member = await prisma.user.findUnique({ where: { qrToken: req.body.qrToken } });
+    if (!member || member.role !== 'MEMBER') throw notFound('Member');
+    const open = await prisma.attendance.findFirst({
+      where: { memberId: member.id, checkOutAt: null },
+      orderBy: { checkInAt: 'desc' },
+    });
+    if (open) {
+      const attendance = await prisma.attendance.update({
+        where: { id: open.id },
+        data: { checkOutAt: new Date() },
+      });
+      await audit(req.user!.id, 'ATTENDANCE_QR_CHECK_OUT', 'attendance', attendance.id, { memberId: member.id });
+      return res.json({
+        action: 'CHECKED_OUT',
+        data: attendance,
+        member: { id: member.id, name: member.name },
+      });
+    }
+    if (member.status !== 'ACTIVE') {
+      throw new ApiError(403, 'FORBIDDEN', 'This member account is suspended');
+    }
+    const membership = await activeMembershipFor(member.id);
+    if (!membership) {
+      throw conflict('MEMBERSHIP_EXPIRED', 'This member has no active paid membership');
+    }
+    try {
+      const attendance = await prisma.attendance.create({
+        data: { memberId: member.id, recordedById: req.user!.id },
+      });
+      await audit(req.user!.id, 'ATTENDANCE_QR_CHECK_IN', 'attendance', attendance.id, { memberId: member.id });
+      return res.status(201).json({
+        action: 'CHECKED_IN',
+        data: attendance,
+        member: { id: member.id, name: member.name },
+      });
+    } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         throw conflict('ALREADY_CHECKED_IN', 'This member is already checked in');
       }
@@ -632,6 +833,7 @@ adminRouter.post(
       where: { id: req.params.id },
       data: { checkOutAt: new Date() },
     });
+    await audit(req.user!.id, 'ATTENDANCE_CHECK_OUT', 'attendance', attendance.id, { memberId: attendance.memberId });
     return res.json({ data: attendance });
   }),
 );
@@ -645,10 +847,6 @@ const paymentSchema = z.object({
 }).strict().refine((d) => Boolean(d.membershipId) !== Boolean(d.ptEnrollmentId), {
   message: 'Payment must link to exactly one of membership or PT enrollment',
 });
-
-function receiptNumber() {
-  return `IRH-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-}
 
 adminRouter.get(
   '/payments',
@@ -697,6 +895,7 @@ adminRouter.post(
       return created;
     });
     await audit(req.user!.id, 'PAYMENT_RECORDED', 'payment', payment.id, { amount: d.amount, method: d.method });
+    await emailReceipt(payment.id);
     return res.status(201).json({ data: payment });
   }),
 );
@@ -853,7 +1052,7 @@ adminRouter.get(
         prisma.membership.count({ where: { status: 'ACTIVE', endDate: { gte: now, lte: in7Days } } }),
         prisma.membership.count({ where: { OR: [{ status: 'EXPIRED' }, { status: 'ACTIVE', endDate: { lt: now } }] } }),
         prisma.attendance.count({ where: { checkInAt: { gte: startOfDay } } }),
-        prisma.payment.aggregate({ _sum: { amount: true } }),
+        prisma.payment.aggregate({ where: { status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] } }, _sum: { amount: true } }),
         prisma.payment.findMany({ orderBy: { paidAt: 'desc' }, take: 5 }),
       ]);
     return res.json({
@@ -871,7 +1070,10 @@ adminRouter.get(
     const from = typeof req.query.from === 'string' ? new Date(req.query.from) : new Date(0);
     const to = typeof req.query.to === 'string' ? new Date(req.query.to) : new Date();
     const payments = await prisma.payment.findMany({
-      where: { paidAt: { gte: from, lte: to } },
+      where: {
+        paidAt: { gte: from, lte: to },
+        status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] },
+      },
       include: { refunds: true },
     });
     const gross = payments.reduce((s, p) => s.plus(p.amount), new Prisma.Decimal(0));
@@ -879,8 +1081,15 @@ adminRouter.get(
       (s, p) => s.plus(p.refunds.reduce((a, r) => a.plus(r.amount), new Prisma.Decimal(0))),
       new Prisma.Decimal(0),
     );
-    const pendingMemberships = await prisma.membership.findMany({ where: { status: 'PENDING_PAYMENT' } });
-    const outstanding = pendingMemberships.reduce((s, m) => s.plus(m.priceSnapshot), new Prisma.Decimal(0));
+    const openMemberships = await prisma.membership.findMany({
+      where: { status: { in: ['PENDING_PAYMENT', 'ACTIVE', 'FROZEN'] } },
+    });
+    let outstanding = new Prisma.Decimal(0);
+    for (const m of openMemberships) {
+      const paid = await prisma.$transaction((tx) => paidTotal(tx, { membershipId: m.id }));
+      const balance = m.priceSnapshot.minus(paid);
+      if (balance.gt(0)) outstanding = outstanding.plus(balance);
+    }
     return res.json({ data: { gross, refunds, net: gross.minus(refunds), outstanding, payments: payments.length } });
   }),
 );
@@ -930,7 +1139,7 @@ adminRouter.get(
     const lines = ['receipt_number,paid_at,member,amount,method,status'];
     for (const p of payments) {
       const member = p.membership?.member.name ?? p.ptEnrollment?.member.name ?? '';
-      lines.push([p.receiptNumber, p.paidAt.toISOString(), `"${member}"`, p.amount.toString(), p.method, p.status].join(','));
+      lines.push([p.receiptNumber, formatDate(p.paidAt), `"${member}"`, p.amount.toString(), p.method, p.status].join(','));
     }
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', 'attachment; filename="iron-house-payments.csv"');
@@ -982,5 +1191,138 @@ adminRouter.patch(
     });
     await audit(req.user!.id, 'SETTINGS_UPDATED', 'gym_settings', '1', req.body);
     return res.json({ data: settings });
+  }),
+);
+
+// ---------- Group classes (admin CRUD) ----------
+const classFields = z.object({
+  name: z.string().min(2),
+  trainerId: uuid,
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  capacity: z.number().int().positive().max(500),
+  location: z.string().optional(),
+  isActive: z.boolean().default(true),
+}).strict();
+const classSchema = classFields.refine((d) => new Date(d.endsAt) > new Date(d.startsAt), {
+  message: 'endsAt must be after startsAt',
+});
+
+adminRouter.get(
+  '/classes',
+  asyncHandler(async (_req, res) => {
+    const classes = await prisma.groupClass.findMany({
+      include: {
+        trainer: { include: { user: { select: { name: true } } } },
+        _count: { select: { bookings: true } },
+      },
+      orderBy: { startsAt: 'asc' },
+    });
+    const data = await Promise.all(
+      classes.map(async (c) => ({
+        ...c,
+        trainerName: c.trainer.user.name,
+        bookedCount: await prisma.classBooking.count({
+          where: { classId: c.id, status: { in: ['BOOKED', 'ATTENDED'] } },
+        }),
+        waitlistCount: await prisma.classBooking.count({
+          where: { classId: c.id, status: 'WAITLISTED' },
+        }),
+      })),
+    );
+    return res.json({ data });
+  }),
+);
+
+adminRouter.post(
+  '/classes',
+  validate(classSchema),
+  asyncHandler(async (req, res) => {
+    const d = req.body as z.infer<typeof classSchema>;
+    const trainer = await prisma.trainerProfile.findUnique({ where: { userId: d.trainerId } });
+    if (!trainer) throw notFound('Trainer');
+    const groupClass = await prisma.groupClass.create({
+      data: { ...d, startsAt: new Date(d.startsAt), endsAt: new Date(d.endsAt) },
+    });
+    await audit(req.user!.id, 'CLASS_CREATED', 'group_class', groupClass.id);
+    return res.status(201).json({ data: groupClass });
+  }),
+);
+
+adminRouter.patch(
+  '/classes/:id',
+  validate(classFields.partial()),
+  asyncHandler(async (req, res) => {
+    const current = await prisma.groupClass.findUnique({ where: { id: req.params.id } });
+    if (!current) throw notFound('Class');
+    const startsAt = req.body.startsAt ? new Date(req.body.startsAt) : current.startsAt;
+    const endsAt = req.body.endsAt ? new Date(req.body.endsAt) : current.endsAt;
+    if (endsAt <= startsAt) throw conflict('INVALID_CLASS_TIME', 'endsAt must be after startsAt');
+    if (req.body.capacity !== undefined) {
+      const booked = await prisma.classBooking.count({
+        where: { classId: current.id, status: { in: ['BOOKED', 'ATTENDED'] } },
+      });
+      if (req.body.capacity < booked) {
+        throw conflict('CAPACITY_BELOW_BOOKINGS', 'Capacity cannot be below current bookings');
+      }
+    }
+    const groupClass = await prisma.groupClass.update({
+      where: { id: current.id },
+      data: { ...req.body, startsAt, endsAt },
+    });
+    await audit(req.user!.id, 'CLASS_UPDATED', 'group_class', groupClass.id, req.body);
+    return res.json({ data: groupClass });
+  }),
+);
+
+adminRouter.delete(
+  '/classes/:id',
+  asyncHandler(async (req, res) => {
+    // حذف ناعم: الحجوزات والتاريخ يفضلوا موجودين
+    const groupClass = await prisma.groupClass.update({
+      where: { id: req.params.id },
+      data: { isActive: false },
+    });
+    await audit(req.user!.id, 'CLASS_DEACTIVATED', 'group_class', groupClass.id);
+    return res.json({ data: groupClass });
+  }),
+);
+
+adminRouter.get(
+  '/classes/:id/bookings',
+  asyncHandler(async (req, res) => {
+    const groupClass = await prisma.groupClass.findUnique({ where: { id: req.params.id } });
+    if (!groupClass) throw notFound('Class');
+    const data = await prisma.classBooking.findMany({
+      where: { classId: req.params.id },
+      include: { member: { select: { id: true, name: true, email: true, phone: true } } },
+      orderBy: [{ status: 'asc' }, { position: 'asc' }, { createdAt: 'asc' }],
+    });
+    return res.json({ data: { class: groupClass, bookings: data } });
+  }),
+);
+
+// ---------- Renewal reminders & email outbox ----------
+adminRouter.post(
+  '/reminders/run',
+  asyncHandler(async (req, res) => {
+    const result = await runRenewalReminders();
+    await audit(req.user!.id, 'REMINDERS_RUN', 'membership', null, {
+      created: result.created,
+      skipped: result.skipped,
+    });
+    return res.json({ data: result });
+  }),
+);
+
+adminRouter.get(
+  '/email-outbox',
+  asyncHandler(async (req, res) => {
+    const { page, pageSize, skip, take } = parsePagination(req);
+    const [data, total] = await Promise.all([
+      prisma.emailOutbox.findMany({ skip, take, orderBy: { createdAt: 'desc' } }),
+      prisma.emailOutbox.count(),
+    ]);
+    return listResponse(res, data, total, page, pageSize);
   }),
 );

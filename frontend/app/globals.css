@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Design tokens — docs/DESIGN-SYSTEM.md §2.
    المكونات بتستخدم التوكنز دي بس، عمرها ما تكتب لون صريح،
@@ -17,7 +18,12 @@
   --muted: var(--grey);
   --border: #e2e8f0;
   --primary: var(--orange);
-  --primary-foreground: #ffffff;
+  --primary-foreground: #171a21;
+  /* نص البرتقالي على خلفية فاتحة لازم يكون أغمق عشان WCAG AA (4.5:1) */
+  --primary-text: #c2410c;
+  --success-text: #15803d;
+  --warning-text: #a16207;
+  --danger-text: #b91c1c;
 }
 
 .dark {
@@ -26,6 +32,10 @@
   --foreground: var(--off-white);
   --muted: #94a3b8;
   --border: #262b36;
+  --primary-text: #fb923c;
+  --success-text: #4ade80;
+  --warning-text: #facc15;
+  --danger-text: #f87171;
 }
 
 @theme inline {
@@ -36,6 +46,10 @@
   --color-border: var(--border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-success-text: var(--success-text);
+  --color-warning-text: var(--warning-text);
+  --color-danger-text: var(--danger-text);
   --color-charcoal: var(--charcoal);
   --color-success: var(--green);
   --color-danger: var(--red);
@@ -53,3 +67,10 @@ body {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+
+/* الهيرو في اللايت مود فاتح، وفي الدارك فحمي — مش أسود على أبيض */
+.hero { background: linear-gradient(135deg, #fff7ed 0%, var(--off-white) 55%, #ffedd5 100%); color: var(--charcoal); }
+.dark .hero { background: linear-gradient(135deg, #1d212b 0%, var(--charcoal) 60%, #2a1c10 100%); color: var(--off-white); }
+.hero-muted { color: #475569; }
+.dark .hero-muted { color: rgb(255 255 255 / 0.72); }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

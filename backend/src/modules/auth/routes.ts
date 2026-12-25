@@ -18,11 +18,14 @@ import {
   clearLoginFailures,
   loginRateLimit,
   recordLoginFailure,
+  signupRateLimit,
 } from '../../middleware/rateLimit';
+import { audit } from '../../lib/audit';
+import { sendEmail } from '../../lib/email';
 
 export const authRouter = Router();
 
-// مفيش تسجيل عام — الحسابات الأدمن بينشئها (docs/PRD.md §4)
+// تسجيل عام للعضو (MEMBER بس) + حسابات الأدمن/المدربين من الأدمن
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
@@ -45,6 +48,38 @@ authRouter.post(
     clearLoginFailures(req);
     await createSession(user.id, req, res);
     return res.json({ user: publicUser(user) });
+  }),
+);
+
+const signupSchema = z.object({
+  name: z.string().min(2),
+  email: z.string().email(),
+  password: z.string().min(8),
+  phone: z.string().min(7),
+}).strict();
+
+authRouter.post(
+  '/signup',
+  signupRateLimit,
+  validate(signupSchema),
+  asyncHandler(async (req, res) => {
+    const { name, email, password, phone } = req.body as z.infer<typeof signupSchema>;
+    const existing = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    if (existing) {
+      throw new ApiError(409, 'EMAIL_TAKEN', 'An account with this email already exists');
+    }
+    const user = await prisma.user.create({
+      data: {
+        name,
+        email: email.toLowerCase(),
+        phone,
+        passwordHash: await bcrypt.hash(password, 10),
+        role: 'MEMBER',
+      },
+    });
+    await audit(user.id, 'MEMBER_SIGNUP', 'user', user.id);
+    await createSession(user.id, req, res);
+    return res.status(201).json({ user: publicUser(user) });
   }),
 );
 
@@ -81,7 +116,16 @@ authRouter.post(
           expiresAt: new Date(Date.now() + 30 * 60_000),
         },
       });
-      // الإيميل Phase 2 (Resend). لحد ما يتوصل، التوكن بيظهر في التيست بس.
+      // رابط حقيقي على APP_URL — بيتبعت Resend أو يتسجل في الـoutbox
+      await sendEmail({
+        to: user.email,
+        userId: user.id,
+        subject: 'Reset your IRON HOUSE password',
+        body:
+          `Hi ${user.name},\n\nReset your password using this link (valid for 30 minutes):\n` +
+          `${config.appUrl}/reset-password?token=${token}\n\n` +
+          'If you did not ask for this, ignore this email.\n\nIRON HOUSE',
+      });
       if (config.nodeEnv === 'test') devToken = token;
     }
     // دايمًا نجاح — عشان محدش يعرف الإيميل مسجل ولا لا
@@ -139,6 +183,7 @@ authRouter.post(
       where: { id: req.user!.id },
       data: { passwordHash: await bcrypt.hash(newPassword, 10) },
     });
+    await audit(req.user!.id, 'PASSWORD_CHANGED', 'user', req.user!.id);
     return res.json({ ok: true });
   }),
 );

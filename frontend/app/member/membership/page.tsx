@@ -7,11 +7,14 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
-import { api } from '@/lib/api';
+import { api, startCheckout } from '@/lib/api';
+import { useRouter } from 'next/navigation';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatMoney } from '@/lib/format';
 
 export default function MembershipPage() {
+  const router = useRouter();
+  const [payingId, setPayingId] = useState('');
   const memberships = useApi<{ data: any[] }>('/api/v1/member/membership');
   const plans = useApi<{ data: any[] }>('/api/v1/public/plans');
   const [open, setOpen] = useState(false);
@@ -24,7 +27,7 @@ export default function MembershipPage() {
 
   const rows = memberships.data?.data ?? [];
   const planOptions = plans.data?.data ?? [];
-  const active = rows.find((r) => r.status === 'ACTIVE' && new Date(r.endDate) >= new Date());
+  const active = rows.find((r) => (r.status === 'ACTIVE' || r.status === 'FROZEN') && new Date(r.endDate) >= new Date());
   const pending = rows.find((r) => r.status === 'PENDING_PAYMENT');
   const chosen = planOptions.find((p) => p.id === planId);
 
@@ -37,15 +40,13 @@ export default function MembershipPage() {
 
   async function submit() {
     if (!planId) throw new Error('Pick a plan first.');
-    await api('/api/v1/member/membership/request', {
+    const res = await api<any>('/api/v1/member/membership/request', {
       method: 'POST',
       body: JSON.stringify({ planId }),
     });
-    setNotice(
-      active
-        ? 'Renewal requested. It starts when your current membership ends — just pay at the front desk to confirm it.'
-        : 'Plan requested. Pay at the front desk and your membership will be activated.',
-    );
+    const membershipId = res.data?.id ?? res.id;
+    if (membershipId) { router.push(await startCheckout({ membershipId })); return; }
+    setNotice('Plan requested. You can pay for it from here once it shows as waiting for payment.');
     await memberships.reload();
   }
 
@@ -54,6 +55,7 @@ export default function MembershipPage() {
     { label: 'Start', render: (r: any) => formatDate(r.startDate) },
     { label: 'End', render: (r: any) => formatDate(r.endDate) },
     { label: 'Price', render: (r: any) => formatMoney(r.priceSnapshot) },
+    { label: 'Installments', render: (r: any) => r.installmentCount > 1 ? `${r.installmentCount} × ${formatMoney(r.installmentAmount)}` : 'Paid in full' },
     { label: 'Status', render: (r: any) => <StatusBadge status={r.status} /> },
   ];
 
@@ -64,7 +66,7 @@ export default function MembershipPage() {
           <h1 className="text-2xl font-extrabold">My membership</h1>
           <p className="text-muted">
             {active
-              ? `You're covered until ${formatDate(active.endDate)}.`
+              ? active.status === 'FROZEN' ? `Your membership is frozen — the end date moves by the frozen days.` : `You're covered until ${formatDate(active.endDate)}.`
               : 'No active membership right now.'}
           </p>
         </div>
@@ -77,11 +79,15 @@ export default function MembershipPage() {
 
       <Notice>{notice}</Notice>
 
-      {pending && !notice && (
-        <p className="mb-4 rounded-lg bg-warning/10 px-3 py-2 text-sm font-semibold text-warning">
-          You have a {pending.plan.name} request waiting for payment. Pay at the front desk to
-          activate it.
-        </p>
+      {pending && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-warning/10 px-3 py-2 text-sm font-semibold text-warning-text">
+          <span>Your {pending.plan.name} ({formatMoney(pending.priceSnapshot)}) is waiting for payment.</span>
+          <Button className="ms-auto" disabled={payingId === pending.id} onClick={async () => {
+            setPayingId(pending.id);
+            try { router.push(await startCheckout({ membershipId: pending.id })); }
+            catch (err) { setNotice(err instanceof Error ? err.message : 'Could not start the payment.'); setPayingId(''); }
+          }}>{payingId === pending.id ? 'Opening payment…' : 'Pay online'}</Button>
+        </div>
       )}
 
       {rows.length === 0 ? (
@@ -135,8 +141,8 @@ export default function MembershipPage() {
             ? 'The new period starts after your current one ends, so you don’t lose any days.'
             : 'Pick a plan and we’ll hold the request for you.'
         }
-        submitLabel={active ? 'Request renewal' : 'Send request'}
-        pendingLabel="Sending…"
+        submitLabel={active ? 'Renew and pay online' : 'Continue to payment'}
+        pendingLabel="Opening payment…"
         onClose={() => setOpen(false)}
         onSubmit={submit}
       >
@@ -153,8 +159,8 @@ export default function MembershipPage() {
         {chosen && (
           <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">
             {chosen.name} for {chosen.durationDays} days comes to{' '}
-            <strong className="text-foreground">{formatMoney(chosen.price)}</strong>. Nothing is
-            charged online — you pay at the front desk and we activate it from there.
+            <strong className="text-foreground">{formatMoney(chosen.price)}</strong>. Next step is
+            the payment screen; your membership activates as soon as it goes through.
           </p>
         )}
       </FormDialog>

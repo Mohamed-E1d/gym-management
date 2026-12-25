@@ -24,9 +24,11 @@ type Plan = {
   durationDays: number;
   description: string | null;
   isActive: boolean;
+  isFamily?: boolean;
+  maxFamilyMembers?: number | null;
 };
 
-const emptyForm = { name: '', price: '', durationDays: '30', description: '', isActive: true };
+const emptyForm = { name: '', price: '', durationDays: '30', description: '', isActive: true, isFamily: false, maxFamilyMembers: '4' };
 type PlanForm = typeof emptyForm;
 
 function PlanFields({ form, setForm }: { form: PlanForm; setForm: (form: PlanForm) => void }) {
@@ -74,6 +76,18 @@ function PlanFields({ form, setForm }: { form: PlanForm; setForm: (form: PlanFor
         />
       </Field>
       <Checkbox
+        label="Family plan"
+        checked={form.isFamily}
+        onChange={(checked) => setForm({ ...form, isFamily: checked })}
+      />
+      {form.isFamily && (
+        <Field label="Max family members" hint="How many people this one plan covers.">
+          <Input type="number" min={2} step={1} inputMode="numeric" required
+            value={form.maxFamilyMembers}
+            onChange={(e) => setForm({ ...form, maxFamilyMembers: e.target.value })} />
+        </Field>
+      )}
+      <Checkbox
         label="Available for new memberships"
         checked={form.isActive}
         onChange={(checked) => setForm({ ...form, isActive: checked })}
@@ -91,12 +105,18 @@ function planPayload(form: PlanForm) {
   if (!Number.isInteger(durationDays) || durationDays < 1) {
     throw new Error('Duration must be a whole number of days, at least 1.');
   }
+  const maxFamilyMembers = Number(form.maxFamilyMembers);
+  if (form.isFamily && (!Number.isInteger(maxFamilyMembers) || maxFamilyMembers < 2)) {
+    throw new Error('A family plan must cover at least 2 members.');
+  }
   return {
     name: form.name.trim(),
     price,
     durationDays,
     description: form.description.trim(),
     isActive: form.isActive,
+    isFamily: form.isFamily,
+    maxFamilyMembers: form.isFamily ? maxFamilyMembers : null,
   };
 }
 
@@ -145,6 +165,7 @@ export default function Page() {
           { label: 'Name', render: (r) => r.name },
           { label: 'Price', render: (r) => formatMoney(r.price) },
           { label: 'Duration', render: (r) => `${r.durationDays} days` },
+          { label: 'Type', render: (r) => (r.isFamily ? `Family · up to ${r.maxFamilyMembers ?? '—'}` : 'Individual') },
           {
             label: 'Status',
             render: (r) => <StatusBadge status={r.isActive ? 'ACTIVE' : 'INACTIVE'} />,
@@ -161,6 +182,8 @@ export default function Page() {
                       durationDays: String(r.durationDays),
                       description: r.description ?? '',
                       isActive: r.isActive,
+                      isFamily: Boolean(r.isFamily),
+                      maxFamilyMembers: String(r.maxFamilyMembers ?? 4),
                     });
                     setEditing(r);
                   }}

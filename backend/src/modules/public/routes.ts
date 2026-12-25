@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../../prisma';
 import { asyncHandler } from '../../lib/http';
 import { notFound } from '../../lib/errors';
+import { listClasses } from '../../services/classes';
 
 export const publicRouter = Router();
 
@@ -61,4 +62,9 @@ publicRouter.get(
     if (!trainer) throw notFound('Trainer');
     return res.json({ data: trainer });
   }),
+);
+
+publicRouter.get(
+  '/classes',
+  asyncHandler(async (_req, res) => res.json({ data: await listClasses() })),
 );

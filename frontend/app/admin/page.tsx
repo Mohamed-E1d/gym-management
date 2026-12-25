@@ -1,10 +1,14 @@
 'use client';
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 import { KpiCard } from '@/components/list-page';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { Card } from '@/components/ui/card';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatMoney } from '@/lib/format';
+import { MessageCircle, Phone } from 'lucide-react';
+import { StatusBadge } from '@/components/ui/badge';
 
 type Overview = {
   members: number;
@@ -15,6 +19,44 @@ type Overview = {
   totalRevenue: string;
   recentPayments: { id: string; receiptNumber: string; amount: string; method: string; paidAt: string }[];
 };
+
+function ExpiringThisWeek() {
+  const { data, error, loading, reload } = useApi<{ data: any[] }>('/api/v1/admin/memberships/expiring?days=7');
+  const rows = data?.data ?? [];
+  return (
+    <Card className="mt-6">
+      <h2 className="font-bold">Expiring this week</h2>
+      <p className="mt-1 text-sm text-muted">A quick call or WhatsApp now saves a renewal later.</p>
+      <div className="mt-4">
+        {loading ? <LoadingState />
+          : error ? <ErrorState message={error} onRetry={reload} />
+          : rows.length === 0 ? <p className="text-muted">Nobody expires in the next 7 days. Quiet week.</p>
+          : (
+            <ul className="grid gap-2">
+              {rows.map((r: any) => {
+                const name = r.member?.name ?? r.name ?? 'Member';
+                const phone = r.phone ?? r.member?.phone;
+                const wa = r.whatsappUrl ?? (phone ? `https://wa.me/${String(phone).replace(/[^0-9]/g, '').replace(/^0/, '20')}` : null);
+                return (
+                  <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border px-4 py-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold">{name}</p>
+                      <p className="text-sm text-muted">{r.plan?.name ?? ''} · ends {formatDate(r.endDate)}</p>
+                    </div>
+                    {r.status && <StatusBadge status={r.status} />}
+                    <span className="ms-auto flex gap-2">
+                      {phone && <a href={`tel:${phone}`} aria-label={`Call ${name}`} className="grid min-h-11 min-w-11 place-items-center rounded-lg border border-border hover:border-primary"><Phone size={18} aria-hidden /></a>}
+                      {wa && <a href={wa} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${name}`} className="grid min-h-11 min-w-11 place-items-center rounded-lg border border-border hover:border-primary"><MessageCircle size={18} aria-hidden /></a>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+      </div>
+    </Card>
+  );
+}
 
 export default function AdminDashboard() {
   const { data, error, loading, reload } = useApi<{ data: Overview }>('/api/v1/admin/reports/overview');
@@ -48,6 +90,7 @@ export default function AdminDashboard() {
           </ul>
         )}
       </Card>
+      <ExpiringThisWeek />
     </section>
   );
 }

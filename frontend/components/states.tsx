@@ -1,31 +1,26 @@
+'use client';
+
 import { Button } from './ui/button';
-import messages from '@/messages/en.json';
+import { useLocale } from '@/lib/i18n';
 
 export function LoadingState() {
+  const { t } = useLocale();
   return (
-    <div className="grid gap-3" aria-busy="true" aria-label={messages.common.loading}>
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="h-16 animate-pulse rounded-2xl bg-surface" />
-      ))}
+    <div className="grid gap-3" aria-busy="true" aria-label={t('common.loading')}>
+      {[1, 2, 3].map((i) => (<div key={i} className="h-16 animate-pulse rounded-2xl bg-surface" />))}
     </div>
   );
 }
-
-export function EmptyState({ text = messages.common.empty }: { text?: string }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted">
-      {text}
-    </div>
-  );
+export function EmptyState({ text }: { text?: string }) {
+  const { t } = useLocale();
+  return <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted">{text ?? t('common.empty')}</div>;
 }
-
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useLocale();
   return (
-    <div className="rounded-2xl border border-danger/40 bg-danger/10 p-6 text-center">
+    <div className="rounded-2xl border border-danger/40 bg-danger/10 p-6 text-center" role="alert">
       <p className="mb-3 font-semibold">{message}</p>
-      <Button variant="outline" onClick={onRetry}>
-        {messages.common.retry}
-      </Button>
+      <Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button>
     </div>
   );
 }

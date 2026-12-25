@@ -33,7 +33,7 @@ function ResetForm() {
         <Label htmlFor="password">New password</Label>
         <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
       </div>
-      {error && <p className="rounded-lg bg-danger/10 p-3 text-sm font-semibold text-danger">{error}</p>}
+      {error && <p className="rounded-lg bg-danger/10 p-3 text-sm font-semibold text-danger-text">{error}</p>}
       <Button type="submit">Set new password</Button>
     </form>
   );

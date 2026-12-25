@@ -9,6 +9,7 @@ import {
 import { audit } from '../lib/audit';
 import { notify } from '../lib/notify';
 import { activeMembershipFor } from './memberships';
+import { formatDate } from '../lib/dates';
 
 type Tx = Prisma.TransactionClient;
 
@@ -104,7 +105,7 @@ export async function bookSession(memberId: string, enrollmentId: string, startA
         enrollment.trainerId,
         'SESSION_BOOKED',
         'New PT session booked',
-        `A session was booked for ${startAt.toISOString()}.`,
+        `A session was booked for ${formatDate(startAt)}.` ,
         'pt_session',
         session.id,
         tx,

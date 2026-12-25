@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from 'react';
 import { ListPage } from '@/components/list-page';
-import { Field, FormDialog, Notice, RowActions, Select, SmallButton } from '@/components/crud';
+import { Field, FormDialog, Input, Notice, RowActions, Select, SmallButton } from '@/components/crud';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { api } from '@/lib/api';
@@ -26,6 +26,11 @@ export default function MembershipsPage() {
   const [renewPlanId, setRenewPlanId] = useState('');
 
   const [cancelling, setCancelling] = useState<any | null>(null);
+  const [installmentCount, setInstallmentCount] = useState('1');
+  const [freezing, setFreezing] = useState<any | null>(null);
+  const [freezeDays, setFreezeDays] = useState('14');
+  const [transferring, setTransferring] = useState<any | null>(null);
+  const [toMemberId, setToMemberId] = useState('');
 
   const chosenPlan = activePlans.find((p) => p.id === planId);
   const renewPlan = activePlans.find((p) => p.id === renewPlanId);
@@ -40,11 +45,12 @@ export default function MembershipsPage() {
     if (!planId) throw new Error('Choose a plan first.');
     const res = await api<{ data: any }>('/api/v1/admin/memberships', {
       method: 'POST',
-      body: JSON.stringify({ memberId, planId }),
+      body: JSON.stringify({ memberId, planId, installmentCount: Math.max(1, Number(installmentCount) || 1) }),
     });
     const member = (members.data?.data ?? []).find((m) => m.id === memberId);
     setMemberId('');
     setPlanId('');
+    setInstallmentCount('1');
     refresh(
       `${res.data.plan?.name ?? 'Membership'} created for ${member?.name ?? 'the member'} — ` +
         `${formatMoney(res.data.priceSnapshot)}, waiting for payment. Record the payment from the Payments screen.`,
@@ -85,6 +91,7 @@ export default function MembershipsPage() {
           { label: 'Start', render: (r) => formatDate(r.startDate) },
           { label: 'End', render: (r) => formatDate(r.endDate) },
           { label: 'Price', render: (r) => formatMoney(r.priceSnapshot) },
+          { label: 'Installments', render: (r) => (r.installmentCount > 1 ? `${r.installmentCount} × ${formatMoney(r.installmentAmount)}` : '—') },
           { label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
           {
             label: 'Actions',
@@ -101,6 +108,18 @@ export default function MembershipsPage() {
                   >
                     Renew
                   </SmallButton>
+                  {r.status === 'ACTIVE' && (
+                    <SmallButton onClick={() => { setFreezeDays('14'); setFreezing(r); }}>Freeze</SmallButton>
+                  )}
+                  {r.status === 'FROZEN' && (
+                    <SmallButton onClick={async () => {
+                      try {
+                        await api(`/api/v1/admin/memberships/${r.id}/unfreeze`, { method: 'POST', body: '{}' });
+                        refresh(`${r.member.name}'s membership is active again.`);
+                      } catch (err) { setNotice(err instanceof Error ? err.message : 'Could not unfreeze.'); }
+                    }}>Unfreeze</SmallButton>
+                  )}
+                  <SmallButton onClick={() => { setToMemberId(''); setTransferring(r); }}>Transfer</SmallButton>
                   <SmallButton variant="ghost" onClick={() => setCancelling(r)}>
                     Cancel
                   </SmallButton>
@@ -138,6 +157,21 @@ export default function MembershipsPage() {
             ))}
           </Select>
         </Field>
+        <Field label="Installments" hint="1 means paid in full. More splits the price into equal monthly payments.">
+          <Select value={installmentCount} onChange={(e) => setInstallmentCount(e.target.value)}>
+            <option value="1">Paid in full</option>
+            <option value="2">2 installments</option>
+            <option value="3">3 installments</option>
+            <option value="4">4 installments</option>
+            <option value="6">6 installments</option>
+            <option value="12">12 installments</option>
+          </Select>
+        </Field>
+        {chosenPlan && Number(installmentCount) > 1 && (
+          <p className="rounded-lg bg-background px-3 py-2 text-sm">
+            {installmentCount} payments of about <strong>{formatMoney(Number(chosenPlan.price) / Number(installmentCount))}</strong>.
+          </p>
+        )}
         {chosenPlan && (
           <p className="rounded-lg bg-background px-3 py-2 text-sm">
             {chosenPlan.name}: <strong>{formatMoney(chosenPlan.price)}</strong> for {chosenPlan.durationDays} days.
@@ -193,6 +227,51 @@ export default function MembershipsPage() {
         onSubmit={cancel}
       >
         <p className="text-sm text-muted">This cannot be undone from here — you would create a new membership instead.</p>
+      </FormDialog>
+
+      <FormDialog
+        open={Boolean(freezing)}
+        title="Freeze membership"
+        description={freezing ? `${freezing.member.name} — ${freezing.plan.name}. The end date moves forward by the frozen days, so no paid days are lost.` : undefined}
+        submitLabel="Freeze"
+        pendingLabel="Freezing…"
+        onClose={() => setFreezing(null)}
+        onSubmit={async () => {
+          const days = Number(freezeDays);
+          if (!Number.isInteger(days) || days < 1) throw new Error('Enter how many days to freeze, at least 1.');
+          await api(`/api/v1/admin/memberships/${freezing.id}/freeze`, { method: 'POST', body: JSON.stringify({ days }) });
+          refresh(`${freezing.member.name}'s membership is frozen for ${days} days.`);
+          setFreezing(null);
+        }}
+      >
+        <Field label="Freeze for (days)">
+          <Input type="number" min={1} step={1} inputMode="numeric" required value={freezeDays} onChange={(e) => setFreezeDays(e.target.value)} />
+        </Field>
+      </FormDialog>
+
+      <FormDialog
+        open={Boolean(transferring)}
+        title="Transfer membership"
+        description={transferring ? `Move ${transferring.member.name}'s ${transferring.plan.name} membership (ends ${formatDate(transferring.endDate)}) to another member.` : undefined}
+        submitLabel="Transfer"
+        pendingLabel="Transferring…"
+        onClose={() => setTransferring(null)}
+        onSubmit={async () => {
+          if (!toMemberId) throw new Error('Choose who receives this membership.');
+          await api(`/api/v1/admin/memberships/${transferring.id}/transfer`, { method: 'POST', body: JSON.stringify({ toMemberId }) });
+          const target = (members.data?.data ?? []).find((m) => m.id === toMemberId);
+          refresh(`Membership transferred to ${target?.name ?? 'the other member'}.`);
+          setTransferring(null);
+        }}
+      >
+        <Field label="Transfer to">
+          <Select required value={toMemberId} onChange={(e) => setToMemberId(e.target.value)}>
+            <option value="">Choose a member…</option>
+            {(members.data?.data ?? []).filter((m) => m.id !== transferring?.memberId && m.id !== transferring?.member?.id).map((m) => (
+              <option key={m.id} value={m.id}>{m.name} — {m.email}</option>
+            ))}
+          </Select>
+        </Field>
       </FormDialog>
     </div>
   );

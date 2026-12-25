@@ -8,7 +8,15 @@ import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/badge';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { MemberQrCard } from '@/components/member-qr';
+import { Notice } from '@/components/crud';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 
+function PaidNotice() {
+  const params = useSearchParams();
+  return params.get('paid') ? <Notice>Payment done — your membership is sorted. Welcome in.</Notice> : null;
+}
 export default function MemberDashboard() {
   const { data, error, loading, reload } = useApi<{ data: any }>('/api/v1/member/dashboard');
   if (loading) return <LoadingState />;
@@ -18,6 +26,7 @@ export default function MemberDashboard() {
   return (
     <section>
       <h1 className="mb-5 text-2xl font-extrabold">Dashboard</h1>
+      <Suspense fallback={null}><PaidNotice /></Suspense>
       <div className="grid gap-4 sm:grid-cols-3">
         <KpiCard
           label="Membership"
@@ -40,14 +49,15 @@ export default function MemberDashboard() {
         ) : (
           <p>
             No active membership.{' '}
-            <Link href="/plans" className="font-semibold text-primary">Choose a plan</Link>{' '}
-            and pay at the front desk to activate it.
+            <Link href="/plans" className="font-semibold text-primary-text">Choose a plan</Link>{' '}
+            and pay online to activate it right away.
           </p>
         )}
         <p className="mt-3 text-sm text-muted">
           Cancellation policy: cancel more than 12 hours before a session to keep your credit.
         </p>
       </Card>
+      <MemberQrCard />
     </section>
   );
 }

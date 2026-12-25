@@ -30,6 +30,7 @@ enum MembershipStatus {
   EXPIRED
   CANCELLED
   SUSPENDED
+  FROZEN
 }
 
 enum PtEnrollmentStatus {
@@ -52,12 +53,28 @@ enum PaymentMethod {
   CARD_POS
   INSTAPAY
   BANK_TRANSFER
+  ONLINE
 }
 
 enum PaymentStatus {
+  PENDING
+  FAILED
   COMPLETED
   PARTIALLY_REFUNDED
   REFUNDED
+}
+
+enum ClassBookingStatus {
+  BOOKED
+  WAITLISTED
+  CANCELLED
+  ATTENDED
+}
+
+enum EmailStatus {
+  QUEUED_NO_PROVIDER
+  SENT
+  FAILED
 }
 
 enum CommissionStatus {
@@ -84,6 +101,8 @@ model User {
   role              Role
   status            UserStatus      @default(ACTIVE)
   phone             String?
+  // توكن QR ثابت للعضو — بيتمسح عند الباب (check-in/out)، مش كلمة مرور
+  qrToken           String          @unique @default(uuid()) @map("qr_token")
   dateOfBirth       DateTime?       @map("date_of_birth") @db.Date
   gender            String?
   // المدرب المسؤول عن العضو (اختياري) — العلاقة على trainer_profiles
@@ -107,6 +126,8 @@ model User {
   payouts              TrainerPayout[]              @relation("PayoutCreator")
   notifications        Notification[]
   auditLogs            AuditLog[]
+  classBookings        ClassBooking[]
+  emailOutbox          EmailOutbox[]
   createdAt            DateTime                     @default(now()) @map("created_at")
   updatedAt            DateTime                     @updatedAt @map("updated_at")
 
@@ -200,35 +221,46 @@ model GymSettings {
 // ---------- Membership ----------
 
 model MembershipPlan {
-  id           String       @id @default(uuid()) @db.Uuid
-  name         String
-  price        Decimal      @db.Decimal(10, 2)
-  durationDays Int          @map("duration_days")
-  description  String?
-  isActive     Boolean      @default(true) @map("is_active")
-  memberships  Membership[]
-  createdAt    DateTime     @default(now()) @map("created_at")
-  updatedAt    DateTime     @updatedAt @map("updated_at")
+  id               String       @id @default(uuid()) @db.Uuid
+  name             String
+  price            Decimal      @db.Decimal(10, 2)
+  durationDays     Int          @map("duration_days")
+  description      String?
+  isActive         Boolean      @default(true) @map("is_active")
+  // باقة عائلية: familySize على العضوية ما يزيدش عن maxFamilyMembers
+  isFamily         Boolean      @default(false) @map("is_family")
+  maxFamilyMembers Int?         @map("max_family_members")
+  memberships      Membership[]
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
 
   @@map("membership_plans")
 }
 
 model Membership {
-  id            String           @id @default(uuid()) @db.Uuid
-  memberId      String           @map("member_id") @db.Uuid
-  member        User             @relation("MemberMemberships", fields: [memberId], references: [id], onDelete: Cascade)
-  planId        String           @map("plan_id") @db.Uuid
-  plan          MembershipPlan   @relation(fields: [planId], references: [id])
-  startDate     DateTime         @map("start_date") @db.Date
-  endDate       DateTime         @map("end_date") @db.Date
-  status        MembershipStatus @default(PENDING_PAYMENT)
+  id                String           @id @default(uuid()) @db.Uuid
+  memberId          String           @map("member_id") @db.Uuid
+  member            User             @relation("MemberMemberships", fields: [memberId], references: [id], onDelete: Cascade)
+  planId            String           @map("plan_id") @db.Uuid
+  plan              MembershipPlan   @relation(fields: [planId], references: [id])
+  startDate         DateTime         @map("start_date") @db.Date
+  endDate           DateTime         @map("end_date") @db.Date
+  status            MembershipStatus @default(PENDING_PAYMENT)
   // Snapshot: السعر وقت الشراء — تغيير سعر الباقة بعدين ما يغيّرش التاريخ
-  priceSnapshot Decimal          @map("price_snapshot") @db.Decimal(10, 2)
-  createdById   String?          @map("created_by_id") @db.Uuid
-  createdBy     User?            @relation("MembershipCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  payments      Payment[]
-  createdAt     DateTime         @default(now()) @map("created_at")
-  updatedAt     DateTime         @updatedAt @map("updated_at")
+  priceSnapshot     Decimal          @map("price_snapshot") @db.Decimal(10, 2)
+  // تجميد: frozenDays هي الأيام المتفق عليها، وendDate بيتمدد بيها عند فك التجميد
+  frozenAt          DateTime?        @map("frozen_at")
+  frozenDays        Int              @default(0) @map("frozen_days")
+  familySize        Int?             @map("family_size")
+  // تقسيط: التفعيل بعد سداد القسط الأول على الأقل، والباقي مستحقات ظاهرة
+  installmentCount  Int?             @map("installment_count")
+  installmentAmount Decimal?         @map("installment_amount") @db.Decimal(10, 2)
+  reminderLogs      ReminderLog[]
+  createdById       String?          @map("created_by_id") @db.Uuid
+  createdBy         User?            @relation("MembershipCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  payments          Payment[]
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
 
   @@index([memberId, status])
   @@index([planId])
@@ -257,6 +289,7 @@ model TrainerProfile {
   availability    TrainerAvailability[]
   commissions     TrainerCommission[]
   payouts         TrainerPayout[]
+  groupClasses    GroupClass[]
   createdAt       DateTime              @default(now()) @map("created_at")
   updatedAt       DateTime              @updatedAt @map("updated_at")
 
@@ -383,6 +416,9 @@ model Payment {
   status         PaymentStatus @default(COMPLETED)
   paidAt         DateTime      @default(now()) @map("paid_at")
   receiptNumber  String        @unique @map("receipt_number")
+  // دفع أونلاين: provider='sandbox' حاليًا (Paymob/Fawry يحتاج حساب تاجر)
+  provider       String?
+  providerRef    String?       @unique @map("provider_ref")
   idempotencyKey String?       @unique @map("idempotency_key")
   createdById    String?       @map("created_by_id") @db.Uuid
   createdBy      User?         @relation("PaymentCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -393,6 +429,7 @@ model Payment {
   @@index([membershipId])
   @@index([ptEnrollmentId])
   @@index([paidAt])
+  @@index([status])
   @@map("payments")
 }
 
@@ -475,4 +512,79 @@ model Attendance {
 
   @@index([memberId, checkInAt])
   @@map("attendance")
+}
+
+// ---------- Group classes ----------
+
+model GroupClass {
+  id        String         @id @default(uuid()) @db.Uuid
+  name      String
+  trainerId String         @map("trainer_id") @db.Uuid
+  trainer   TrainerProfile @relation(fields: [trainerId], references: [userId])
+  startsAt  DateTime       @map("starts_at")
+  endsAt    DateTime       @map("ends_at")
+  capacity  Int
+  location  String?
+  isActive  Boolean        @default(true) @map("is_active")
+  bookings  ClassBooking[]
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  @@index([startsAt, isActive])
+  @@index([trainerId])
+  @@map("group_classes")
+}
+
+model ClassBooking {
+  id        String             @id @default(uuid()) @db.Uuid
+  classId   String             @map("class_id") @db.Uuid
+  class     GroupClass         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  memberId  String             @map("member_id") @db.Uuid
+  member    User               @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  status    ClassBookingStatus @default(BOOKED)
+  // ترتيب قائمة الانتظار (1 = أول واحد يترقى لما مكان يفضى)
+  position  Int?
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+
+  @@unique([classId, memberId])
+  @@index([classId, status])
+  @@index([memberId])
+  @@map("class_bookings")
+}
+
+// ---------- Email & reminders ----------
+
+// صندوق صادر الإيميل: من غير RESEND_API_KEY الرسالة بتتسجل هنا بحالة
+// QUEUED_NO_PROVIDER — ما بندّعيش إرسال ما حصلش.
+model EmailOutbox {
+  id         String      @id @default(uuid()) @db.Uuid
+  to         String
+  subject    String
+  body       String
+  status     EmailStatus @default(QUEUED_NO_PROVIDER)
+  userId     String?     @map("user_id") @db.Uuid
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // مفتاح منع تكرار (مثلًا تذكير تجديد لنفس العضوية في نفس اليوم)
+  dedupeKey  String?     @unique @map("dedupe_key")
+  providerId String?     @map("provider_id")
+  sentAt     DateTime?   @map("sent_at")
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@map("email_outbox")
+}
+
+// سجل تذكيرات التجديد — قيد unique بيمنع تكرار نفس التذكير في نفس اليوم
+model ReminderLog {
+  id           String     @id @default(uuid()) @db.Uuid
+  membershipId String     @map("membership_id") @db.Uuid
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  daysBefore   Int        @map("days_before")
+  reminderDate DateTime   @map("reminder_date") @db.Date
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  @@unique([membershipId, daysBefore, reminderDate])
+  @@map("reminder_logs")
 }

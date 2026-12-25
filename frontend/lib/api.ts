@@ -43,3 +43,15 @@ export type CurrentUser = {
   email: string;
   role: 'ADMIN' | 'TRAINER' | 'MEMBER';
 };
+
+// بدء دفع أونلاين: الباك بيرجع checkoutUrl (صفحة sandbox) أو paymentId
+export async function startCheckout(body: { membershipId?: string; ptEnrollmentId?: string }): Promise<string> {
+  const res = await api<{ data?: { paymentId?: string; checkoutUrl?: string; amount?: string | number }; paymentId?: string; checkoutUrl?: string; amount?: string | number }>(
+    '/api/v1/member/checkout', { method: 'POST', body: JSON.stringify(body) });
+  const d = res.data ?? res;
+  if (d.checkoutUrl) return d.checkoutUrl;
+  const params = new URLSearchParams();
+  if (d.paymentId) params.set('paymentId', d.paymentId);
+  if (d.amount !== undefined) params.set('amount', String(d.amount));
+  return `/checkout/sandbox?${params.toString()}`;
+}

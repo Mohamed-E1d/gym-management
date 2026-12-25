@@ -7,7 +7,9 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
-import { api } from '@/lib/api';
+import { api, startCheckout } from '@/lib/api';
+import { SlotPicker } from '@/components/slot-picker';
+import { useRouter } from 'next/navigation';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 
@@ -19,6 +21,7 @@ function hoursUntil(startAt: string) {
 }
 
 export default function MemberPtPage() {
+  const router = useRouter();
   const enrollments = useApi<{ data: any[] }>('/api/v1/member/pt');
   const trainers = useApi<{ data: { trainers: any[]; packages: any[] } }>('/api/v1/member/pt/trainers');
   const sessions = useApi<{ data: any[] }>('/api/v1/member/pt/sessions');
@@ -74,11 +77,13 @@ export default function MemberPtPage() {
   async function submitRequest() {
     if (!trainerId) throw new Error('Pick a coach first.');
     if (!packageId) throw new Error('Pick a package first.');
-    await api('/api/v1/member/pt/request', {
+    const res = await api<any>('/api/v1/member/pt/request', {
       method: 'POST',
       body: JSON.stringify({ trainerId, packageId }),
     });
-    setNotice('Package requested. Pay at the front desk and your sessions will be ready to book.');
+    const ptEnrollmentId = res.data?.id ?? res.id;
+    if (ptEnrollmentId) { router.push(await startCheckout({ ptEnrollmentId })); return; }
+    setNotice('Package requested. Pay for it from this page and your sessions will be ready to book.');
     await reloadAll();
   }
 
@@ -91,7 +96,7 @@ export default function MemberPtPage() {
 
   async function submitBook() {
     if (!enrollmentId) throw new Error('Pick the package you want to book from.');
-    if (!bookAt) throw new Error('Pick a date and time for the session.');
+    if (!bookAt) throw new Error('Pick one of the available times.');
     if (new Date(bookAt) <= new Date()) throw new Error('That time has already passed. Pick a time ahead.');
     await api('/api/v1/member/pt/sessions', {
       method: 'POST',
@@ -119,7 +124,7 @@ export default function MemberPtPage() {
 
   async function submitReschedule() {
     if (!rescheduleTarget) return;
-    if (!rescheduleAt) throw new Error('Pick the new date and time.');
+    if (!rescheduleAt) throw new Error('Pick one of the available times.');
     if (new Date(rescheduleAt) <= new Date()) throw new Error('That time has already passed. Pick a time ahead.');
     await api(`/api/v1/member/pt/sessions/${rescheduleTarget.id}/reschedule`, {
       method: 'POST',
@@ -209,9 +214,13 @@ export default function MemberPtPage() {
                 valid until {formatDate(row.endsAt)}
               </p>
               {row.status === 'PENDING_PAYMENT' && (
-                <p className="text-sm font-semibold text-warning">
-                  Waiting for payment — pay at the front desk to activate this package.
-                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-sm font-semibold text-warning-text">Waiting for payment.</p>
+                  <SmallButton variant="primary" onClick={async () => {
+                    try { router.push(await startCheckout({ ptEnrollmentId: row.id })); }
+                    catch (err) { setNotice(err instanceof Error ? err.message : 'Could not start the payment.'); }
+                  }}>Pay online</SmallButton>
+                </div>
               )}
               {bookable.some((b) => b.id === row.id) && (
                 <div>
@@ -243,8 +252,8 @@ export default function MemberPtPage() {
       <FormDialog
         open={requestOpen}
         title="Request a PT package"
-        description="Choose your coach and how many sessions you want. You pay at the front desk."
-        submitLabel="Send request"
+        description="Choose your coach and how many sessions you want, then pay online."
+        submitLabel="Continue to payment"
         pendingLabel="Sending…"
         onClose={() => setRequestOpen(false)}
         onSubmit={submitRequest}
@@ -275,7 +284,7 @@ export default function MemberPtPage() {
         {packageTotal !== null && chosenPackage && (
           <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">
             Total comes to <strong className="text-foreground">{formatMoney(packageTotal)}</strong>{' '}
-            for {chosenPackage.sessionCount} sessions. Nothing is charged online.
+            for {chosenPackage.sessionCount} sessions. The next step is the payment screen.
           </p>
         )}
       </FormDialog>
@@ -283,7 +292,7 @@ export default function MemberPtPage() {
       <FormDialog
         open={bookOpen}
         title="Book a session"
-        description="Pick a time that works for you and your coach."
+        description="These are the times your coach is actually free."
         submitLabel="Book session"
         pendingLabel="Booking…"
         onClose={() => setBookOpen(false)}
@@ -299,21 +308,10 @@ export default function MemberPtPage() {
             ))}
           </Select>
         </Field>
-        <Field
-          label="Date and time"
-          hint={
-            chosenEnrollment
-              ? `${chosenEnrollment.remainingSessions} sessions left, package valid until ${formatDate(chosenEnrollment.endsAt)}.`
-              : undefined
-          }
-        >
-          <Input
-            type="datetime-local"
-            value={bookAt}
-            onChange={(e) => setBookAt(e.target.value)}
-            required
-          />
-        </Field>
+        {chosenEnrollment && (
+          <p className="text-sm text-muted">{chosenEnrollment.remainingSessions} sessions left, package valid until {formatDate(chosenEnrollment.endsAt)}.</p>
+        )}
+        <SlotPicker trainerId={chosenEnrollment?.trainerId ?? chosenEnrollment?.trainer?.userId ?? chosenEnrollment?.trainer?.id ?? ''} value={bookAt} onChange={setBookAt} />
         <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">{POLICY}</p>
       </FormDialog>
 
@@ -335,8 +333,8 @@ export default function MemberPtPage() {
           <p
             className={`rounded-lg px-3 py-2 text-sm font-semibold ${
               hoursUntil(cancelTarget.startAt) <= 12
-                ? 'bg-danger/10 text-danger'
-                : 'bg-success/10 text-success'
+                ? 'bg-danger/10 text-danger-text'
+                : 'bg-success/10 text-success-text'
             }`}
           >
             {hoursUntil(cancelTarget.startAt) <= 12
@@ -366,16 +364,9 @@ export default function MemberPtPage() {
         onClose={() => setRescheduleTarget(null)}
         onSubmit={submitReschedule}
       >
-        <Field label="New date and time">
-          <Input
-            type="datetime-local"
-            value={rescheduleAt}
-            onChange={(e) => setRescheduleAt(e.target.value)}
-            required
-          />
-        </Field>
+        <SlotPicker trainerId={rescheduleTarget?.trainerId ?? rescheduleTarget?.trainer?.userId ?? rescheduleTarget?.trainer?.id ?? ''} value={rescheduleAt} onChange={setRescheduleAt} />
         {rescheduleTarget && hoursUntil(rescheduleTarget.startAt) <= 12 ? (
-          <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
             Heads up: the current session starts in less than 12 hours, so moving it counts the
             original session as used, and the new booking uses another session from your package.
           </p>

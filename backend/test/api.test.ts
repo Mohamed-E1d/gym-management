@@ -75,7 +75,7 @@ beforeAll(async () => {
 });
 
 describe('auth & authorization', () => {
-  it('has no public registration', async () => {
+  it('public signup is at /auth/signup, not /auth/register', async () => {
     const res = await request(app)
       .post('/api/v1/auth/register')
       .send({ name: 'X', email: 'x@test.local', password: PASSWORD });

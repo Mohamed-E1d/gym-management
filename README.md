@@ -3,8 +3,9 @@
 *Train Strong. Live Better.*
 
 A full-stack management system for a single gym in Egypt (EGP, Africa/Cairo):
-members, memberships, personal training, attendance, manual payments, trainer
-commissions and payouts, reports, and an audit trail.
+members, memberships, personal training, group classes, attendance (manual
+and QR), manual and online (sandbox) payments, trainer commissions and
+payouts, reports, and an audit trail.
 
 The core idea, modelled on global gym systems: **gym membership and personal
 training are two separate, linked products.** A member trains on their own with
@@ -37,9 +38,11 @@ After seeding (demo data only, clearly labelled):
 | Trainer | `trainer@ironhouse.local` | `Demo123!` |
 | Member | `member@ironhouse.local` | `Demo123!` |
 
-Seed data: 1 admin, 3 trainers, 15 members, plans 500 / 1,300 / 2,400 EGP,
-PT packages 4 / 8 / 12 sessions, active and expired memberships, attendance,
-payments, a PT enrollment with a completed session and commission.
+Seed data: 1 admin, 3 trainers, 15 members, plans 500 / 1,300 / 2,400 EGP
+plus a family plan, PT packages 4 / 8 / 12 sessions, active/expired/
+expiring-soon/installment memberships, upcoming group classes (one full,
+with a waitlist), attendance, payments, a PT enrollment with a completed
+session and commission.
 
 ## Run locally
 
@@ -77,10 +80,13 @@ DATABASE_URL="postgresql://gym:gym@localhost:5432/gym_test?schema=public" npx pr
 npm test
 ```
 
-20 tests: pure business rules (pricing, commission, 12-hour cancellation,
+35 tests: pure business rules (pricing, commission, 12-hour cancellation,
 renewal, expiry) and API integration (auth/CSRF/RBAC, partial-payment
 activation, attendance rules, full PT cycle to commission and payout,
-double-booking, capacity, ownership).
+double-booking, capacity, ownership, public signup, sandbox
+checkout/webhook HMAC + idempotency, email outbox, renewal reminders,
+QR scan, class waitlist promotion, freeze/transfer/family/installments,
+PT slots, audit trail).
 
 ## Project structure
 
@@ -93,12 +99,25 @@ docs/       Approved baseline: PRD, DATABASE-DESIGN, API-CONTRACT,
 
 ## Status
 
-Implemented and verified locally: 20-table schema with database-level
-constraints (no trainer double-booking, one open check-in, payment links to
-exactly one service), server-side session auth with CSRF and RBAC + ownership,
-membership/PT/attendance/payment/commission/payout flows, public site and
-role dashboards in the IRON HOUSE design system (light + dark).
+Implemented and verified locally: database-level constraints (no trainer
+double-booking, one open check-in, payment links to exactly one service),
+server-side session auth with CSRF and RBAC + ownership, public member
+signup, membership/PT/attendance/payment/commission/payout flows, group
+classes with waitlist, QR check-in/out, membership freeze/transfer/family
+plans/installments, renewal reminders with WhatsApp links, PT availability
+slots, and an audit trail on sensitive actions. Display dates are
+DD/MM/YYYY (Africa/Cairo).
 
-Not yet: production deployment (free-tier accounts to be created), online
-payments, email notifications, QR attendance, Arabic/RTL — see the roadmap
-phases in `docs/IMPLEMENTATION-ROADMAP.md`.
+Online payment is a **sandbox**: checkout creates a PENDING payment and a
+webhook (HMAC-signed when `PAYMENT_WEBHOOK_SECRET` is set) or the demo
+simulate endpoint completes it through the same code path. A real
+Paymob/Fawry integration needs a merchant account and its keys. Email goes
+through Resend when `RESEND_API_KEY` is set; without it, messages are
+stored in `email_outbox` as `QUEUED_NO_PROVIDER` — never claimed sent.
+WhatsApp is `wa.me` renewal links for the admin to send manually, not
+automated messaging. Sandbox simulate/unsigned webhooks are disabled in
+production unless `SANDBOX_PAYMENTS_ENABLED=true` is set for a demo.
+
+Not yet: production deployment (free-tier accounts to be created), real
+payment gateway, verified Resend sender, automated WhatsApp, Arabic/RTL —
+see the roadmap phases in `docs/IMPLEMENTATION-ROADMAP.md`.

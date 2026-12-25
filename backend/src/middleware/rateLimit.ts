@@ -34,3 +34,22 @@ export function recordLoginFailure(req: Request) {
 export function clearLoginFailures(req: Request) {
   attempts.delete(key(req));
 }
+
+// حد إنشاء الحسابات العامة: 10 حسابات في الساعة من نفس الـIP
+const SIGNUP_WINDOW_MS = 60 * 60_000;
+const SIGNUP_MAX = 10;
+const signups = new Map<string, { count: number; firstAt: number }>();
+
+export function signupRateLimit(req: Request, _res: Response, next: NextFunction) {
+  const now = Date.now();
+  const entry = signups.get(req.ip || 'unknown');
+  if (!entry || now - entry.firstAt > SIGNUP_WINDOW_MS) {
+    signups.set(req.ip || 'unknown', { count: 1, firstAt: now });
+    return next();
+  }
+  entry.count += 1;
+  if (entry.count > SIGNUP_MAX) {
+    return next(new ApiError(429, 'RATE_LIMITED', 'Too many sign-ups from this network. Try again later.'));
+  }
+  return next();
+}

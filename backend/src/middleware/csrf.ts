@@ -10,8 +10,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 // نقاط الدخول العامة مستثناة (لسه مفيش جلسة) وSameSite=Lax بيغطيها
 const EXEMPT = new Set([
   '/api/v1/auth/login',
+  '/api/v1/auth/signup',
   '/api/v1/auth/forgot-password',
   '/api/v1/auth/reset-password',
+  // webhook الدفع: مفيش جلسة، والتحقق بتوقيع HMAC بدل CSRF
+  '/api/v1/webhooks/payment',
 ]);
 
 export function csrfProtection(req: Request, _res: Response, next: NextFunction) {

@@ -210,7 +210,7 @@ export default function Page() {
     <>
       <Notice>{notice}</Notice>
       {pageError && (
-        <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">
+        <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
           {pageError}
         </p>
       )}

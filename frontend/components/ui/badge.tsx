@@ -3,19 +3,22 @@ import { cn } from '@/lib/utils';
 // ألوان الحالات ثابتة في كل النظام: نشط/مدفوع أخضر،
 // قيد الانتظار/قرب ينتهي أصفر، منتهي/ملغي أحمر
 const tones: Record<string, string> = {
-  ACTIVE: 'bg-success/15 text-success',
-  COMPLETED: 'bg-success/15 text-success',
-  PAID: 'bg-success/15 text-success',
-  BOOKED: 'bg-primary/15 text-primary',
-  PENDING: 'bg-warning/20 text-warning',
-  PENDING_PAYMENT: 'bg-warning/20 text-warning',
-  EXPIRED: 'bg-danger/15 text-danger',
-  CANCELLED: 'bg-danger/15 text-danger',
-  LATE_CANCELLED: 'bg-danger/15 text-danger',
-  NO_SHOW: 'bg-danger/15 text-danger',
-  SUSPENDED: 'bg-danger/15 text-danger',
-  REFUNDED: 'bg-danger/15 text-danger',
-  PARTIALLY_REFUNDED: 'bg-warning/20 text-warning',
+  ACTIVE: 'bg-success/15 text-success-text',
+  COMPLETED: 'bg-success/15 text-success-text',
+  PAID: 'bg-success/15 text-success-text',
+  BOOKED: 'bg-primary/15 text-primary-text',
+  FROZEN: 'bg-sky-500/15 text-sky-800 dark:text-sky-300',
+  WAITLISTED: 'bg-warning/20 text-warning-text',
+  CONFIRMED: 'bg-success/15 text-success-text',
+  PENDING: 'bg-warning/20 text-warning-text',
+  PENDING_PAYMENT: 'bg-warning/20 text-warning-text',
+  EXPIRED: 'bg-danger/15 text-danger-text',
+  CANCELLED: 'bg-danger/15 text-danger-text',
+  LATE_CANCELLED: 'bg-danger/15 text-danger-text',
+  NO_SHOW: 'bg-danger/15 text-danger-text',
+  SUSPENDED: 'bg-danger/15 text-danger-text',
+  REFUNDED: 'bg-danger/15 text-danger-text',
+  PARTIALLY_REFUNDED: 'bg-warning/20 text-warning-text',
 };
 
 export function StatusBadge({ status }: { status: string }) {

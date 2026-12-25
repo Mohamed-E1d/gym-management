@@ -41,3 +41,90 @@ Not applicable to this stage: `figma_implement_design`,
 - Not done: browser click-through/E2E (no Playwright harness in the repo
   yet) and receipt printing (receipt view exists; print layout is a
   later step).
+
+## Frontend fixes stage — Arabic/RTL, customer journey, classes, QR, admin tools
+
+Date: 2026-12-25. Scope: `frontend/` only, against the fixed API contract
+(signup, member checkout + sandbox simulate, member QR + admin scan,
+public/member/admin classes, freeze/unfreeze/transfer, members
+search+pagination, expiring list with phone/WhatsApp, PT trainer slots,
+family plans, installments, FROZEN status). Backend and mockups untouched.
+
+| Skill | Checked | Found | Fixed |
+| --- | --- | --- | --- |
+| `frontend_design` | Identity and copy across public site and dashboards | Hero was a black block even in light mode; copy read like a system brochure, no address/hours/WhatsApp | Light hero (warm off-white) / charcoal hero in dark, plain front-desk copy in English and Egyptian Arabic, Beni Suef address + hours + `wa.me` link in hero, visit card and footer |
+| `ui_ux_pro_max` | Navigation, touch targets, feedback | No mobile nav on the public site (Plans/Trainers unreachable), table row buttons were 36px, bell was a dead icon | Hamburger menu (Plans, Personal Training, Trainers, Classes, Sign in), all row/icon buttons ≥44px, working notification bell (unread count, list, mark one/all read), money/booking actions confirm from the server before showing success |
+| `web_design_guidelines` | Labels, focus, form behaviour | Icon buttons without names in places, search input would remount per keystroke | aria-labels on menu/bell/theme/language/scan controls, `aria-current` on dashboard nav, debounced member search that keeps focus, native input types (tel/date/time/search), Escape/outside-click closes the notification panel |
+| `accessibility` | Contrast (computed), RTL, keyboard | White on orange `#F97316` was 2.8:1 (fails AA); orange/green/amber/red text on white also failed; no Arabic/RTL at all | Dark charcoal text on orange (6.21:1), darker orange text token `#C2410C` (5.18:1 on white, `#FB923C` 7.69:1 on charcoal), AA success/warning/danger text tokens in both themes, language toggle in nav + dashboard with `dir=rtl`/`lang=ar` applied before paint, reduced-motion respected |
+| `shadcn_ui` | Component/token consistency | New screens risked one-off styles | Reused Button/Card/Input/Badge/FormDialog/ListPage and semantic tokens everywhere; no raw colours in new components; added the class-based `dark:` variant so token themes and utilities agree |
+| `react_best_practices` | Data fetching and rendering | PT booking used a free datetime input that ignores trainer availability; lists fetched fixed page sizes | Slot picker fetches real availability per trainer/day, server pagination for members, debounced search, `Suspense` around `useSearchParams` pages, no new data library |
+| `composition_patterns` | Reuse vs boolean-prop sprawl | QR, slots, classes and notifications would each be copy-pasted per screen | Composed `MemberQrCard`, `SlotPicker`, shared class rendering (`classWhen`/`classTrainerName`), `NotificationBell` inside the shell, `ListPage` gained optional pagination instead of a second list component |
+| `web_quality_audit` | Blank screens, dead ends, honest states | Join buttons went to login, audit log hid details, expiring members had no contact action | Every Join goes to `/signup` then plan + sandbox checkout; loading/empty/error with retry on new lists (classes, QR, slots, notifications, expiring); audit log shows actor/action/entity/details; expiring list has `tel:` and WhatsApp actions |
+| `performance` | Bundle and dependencies | Only one new dependency was justified | Added `qrcode.react` only; build stays ~118–133 kB first load per route, fonts unchanged, no images added |
+| `webapp_testing` | Verification actually run | No browser/E2E harness in repo | `npm run typecheck` clean; `npm run build` clean (47 routes incl. `/signup`, `/classes`, `/checkout/sandbox`, `/member/classes`, `/admin/classes`); production server smoke-checked `/`, `/signup`, `/classes`, sandbox page render with footer/WhatsApp. Full click-through against the new backend endpoints still needs the parallel backend running — recorded, not claimed |
+
+Not done / honest limits: deep dashboard form labels are still English
+(nav, headings, common actions, public site, auth and checkout are
+translated); camera scanning needs `BarcodeDetector` (Chromium) with a
+manual-code fallback elsewhere; receipt printing uses the browser print
+dialog without a dedicated print stylesheet yet.
+
+---
+
+# Skills audit — backend Phase 2 stage
+
+Date: 2026-12-25. Scope: backend only (`backend/`): public signup,
+sandbox online checkout + webhook, email outbox (Resend-ready),
+renewal reminders + WhatsApp links, QR attendance, group classes with
+waitlist, freeze/transfer/family/installments, PT slots, audit gaps.
+Frontend and mockups were not touched in this stage.
+
+Skills invoked by name for this stage, and what each actually did:
+
+| Skill | Applied how | Result |
+| --- | --- | --- |
+| `security_best_practices` | Read the Express reference (`javascript-express-web-server-security.md`) and audited the new surface against it: Zod strict validation on every new endpoint, ownership checks from the session (checkout/simulate/classes), CSRF exemptions limited to signup + payment webhook, webhook HMAC-SHA256 over the raw body with timing-safe compare when `PAYMENT_WEBHOOK_SECRET` is set, signup rate limit (10/hour/IP), `x-powered-by` disabled, JSON body capped at 100kb | Found and fixed: sandbox simulate/unsigned webhook would let anyone activate a membership for free in production — both are now off in production unless `SANDBOX_PAYMENTS_ENABLED=true` is set explicitly for a demo. `paidTotal`/revenue previously counted every payment row; PENDING/FAILED online payments are now excluded everywhere money is summed |
+| `web_best_practices` | Checked the API-facing basics the skill covers (headers via helmet already present, cookie flags unchanged HttpOnly/SameSite=Lax, no mixed content, stable error codes). No rendered page was audited — this stage has no frontend | No new header/cookie regressions; error shape `{error:{code,message}}` kept for all new endpoints (409 EMAIL_TAKEN / ALREADY_BOOKED / FAMILY_SIZE_EXCEEDED, 401 WEBHOOK_SIGNATURE_INVALID, 429 RATE_LIMITED) |
+| `webapp_testing` | Integration tests against a real PostgreSQL (embedded local instance, migrations applied with `prisma migrate deploy`), Supertest through the real Express app — no mocked DB. New `test/phase2.test.ts` (15 tests) + existing suites; test files now run sequentially since they share one test database, and `dist/` is excluded so stale builds are not picked up as tests | 35/35 tests pass (20 existing + 15 new). Also a live smoke run of the built server: health, public classes (seeded waitlist visible), signup → membership request → sandbox checkout returned a PENDING payment |
+| `performance` | Static inspection only (no runnable page/trace in a backend stage, so findings are hypotheses, not measurements): list endpoints stay paginated, class booking locks the class row (`SELECT … FOR UPDATE`) instead of retry loops, checkout reuses an existing PENDING payment instead of piling up abandoned rows, reminder dedupe is a unique constraint rather than app-level scans | No measured bottleneck claimed. Known watch item: `GET /admin/classes` counts bookings per class (N+1) — fine at gym scale, revisit if class count grows |
+| `accessibility` | Not applicable to a backend-only stage: no markup, focus, or ARIA surface was created or changed. The one adjacent duty — human-readable text the frontend/emails will show — was handled: all formatted dates in responses, emails, notifications, and CSV export are `DD/MM/YYYY` (Africa/Cairo), with raw ISO kept in machine fields | Recorded honestly instead of claimed; frontend a11y remains covered by the dashboard-forms stage above |
+
+## Business rules decided in this stage
+
+- **Installments:** a membership on installments activates after the
+  first installment is paid; the rest stays visible as `outstanding`
+  in member/admin membership data. Checkout charges one installment
+  at a time. Full-payment activation is unchanged otherwise.
+- **Freeze:** admin freezes an ACTIVE membership for N days; on
+  unfreeze `endDate` moves by exactly those N days.
+- **QR scan:** `POST /admin/attendance/scan` checks out if an open
+  attendance exists, otherwise checks in under the same rules as
+  manual check-in (active membership, not suspended, no duplicates).
+- **Classes:** booking requires an active membership; full classes
+  waitlist automatically with a position; cancelling a booked spot
+  promotes the first waitlisted member and notifies them.
+- **Email:** without `RESEND_API_KEY`, messages are stored in
+  `email_outbox` as `QUEUED_NO_PROVIDER` — never claimed sent.
+  Password reset, payment receipts, and renewal reminders (7/3/1
+  days, deduped per day) go through this service.
+- **WhatsApp:** renewal `wa.me` links only; no automated sending.
+- **Payments:** sandbox provider only. A real Paymob/Fawry
+  integration needs a merchant account and its keys; the webhook
+  contract (`providerRef`/`paymentId` + status, HMAC header
+  `x-webhook-signature`) is ready for it.
+
+## Verification
+
+- `npx prisma validate`: valid. New migration
+  `20261225190000_phase2_backend_features` (old migration untouched),
+  applied cleanly to fresh test + demo databases; existing users get
+  a backfilled `qr_token`.
+- Backend `npm run typecheck` + `npm run build`: clean.
+- Backend `npm test`: 35/35 against real PostgreSQL.
+- Seed: family plan, upcoming classes (one full with a waitlist),
+  a membership expiring in 3 days, an installment membership with
+  outstanding balance.
+- Not done / waiting on keys: real Resend sending (needs
+  `RESEND_API_KEY` + verified sender), real Paymob/Fawry checkout
+  (needs merchant account), automated WhatsApp (needs WhatsApp
+  Business API approval).

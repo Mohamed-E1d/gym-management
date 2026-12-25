@@ -7,6 +7,7 @@ import { authenticate, authorize } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { completeSession, deductSession, cancelSessionFree, remainingCredit } from '../../services/pt';
 import { replaceAvailability } from '../admin/routes';
+import { audit } from '../../lib/audit';
 
 export const trainerRouter = Router();
 trainerRouter.use(authenticate, authorize('TRAINER'));
@@ -152,6 +153,7 @@ trainerRouter.put(
   }).strict()),
   asyncHandler(async (req, res) => {
     const data = await replaceAvailability(req.user!.id, req.body.windows);
+    await audit(req.user!.id, 'TRAINER_AVAILABILITY_UPDATED', 'trainer', req.user!.id);
     return res.json({ data });
   }),
 );

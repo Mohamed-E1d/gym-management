@@ -38,6 +38,7 @@ async function main() {
     { name: '1 Month', price: 500, durationDays: 30 },
     { name: '3 Months', price: 1300, durationDays: 90 },
     { name: '6 Months', price: 2400, durationDays: 180 },
+    { name: 'Family — 1 Month', price: 900, durationDays: 30, isFamily: true, maxFamilyMembers: 4 },
   ];
   const planRows = [];
   for (const plan of plans) {
@@ -103,6 +104,49 @@ async function main() {
     );
   }
 
+  // كلاسات جماعية قادمة — واحدة بسعة صغيرة (2) مليانة + قائمة انتظار،
+  // عشان الـwaitlist والترقية يبانوا في الديـمو على طول
+  if ((await prisma.groupClass.count()) === 0) {
+    const dayMs = 86_400_000;
+    const small = await prisma.groupClass.create({
+      data: {
+        name: 'Sunrise HIIT',
+        trainerId: trainers[0].userId,
+        startsAt: new Date(Date.now() + 1 * dayMs),
+        endsAt: new Date(Date.now() + 1 * dayMs + 3_600_000),
+        capacity: 2,
+        location: 'Studio A',
+      },
+    });
+    await prisma.classBooking.createMany({
+      data: [
+        { classId: small.id, memberId: members[1].id, status: 'BOOKED' },
+        { classId: small.id, memberId: members[2].id, status: 'BOOKED' },
+        { classId: small.id, memberId: members[3].id, status: 'WAITLISTED', position: 1 },
+      ],
+    });
+    await prisma.groupClass.createMany({
+      data: [
+        {
+          name: 'Strength Foundations',
+          trainerId: trainers[1].userId,
+          startsAt: new Date(Date.now() + 2 * dayMs),
+          endsAt: new Date(Date.now() + 2 * dayMs + 3_600_000),
+          capacity: 12,
+          location: 'Main floor',
+        },
+        {
+          name: 'Mobility & Core',
+          trainerId: trainers[2].userId,
+          startsAt: new Date(Date.now() + 3 * dayMs),
+          endsAt: new Date(Date.now() + 3 * dayMs + 3_600_000),
+          capacity: 10,
+          location: 'Studio B',
+        },
+      ],
+    });
+  }
+
   // بيانات تشغيلية مرة واحدة بس (لو الـseed اتشغل تاني ما يكررش)
   if ((await prisma.membership.count()) > 0) {
     console.log('Seed already present — demo accounts ready.');
@@ -118,8 +162,15 @@ async function main() {
     const member = members[i];
     const plan = planRows[i % planRows.length];
     const expired = i >= 12; // آخر 3 أعضاء اشتراكاتهم منتهية
-    const start = new Date(now.getTime() - (expired ? 100 : 10) * day);
-    const end = new Date(start.getTime() + (plan.durationDays - 1) * day);
+    const expiringSoon = i === 4; // عضو بينتهي بعد 3 أيام — لتنبيهات التجديد
+    const onInstallments = i === 5; // عضو بالتقسيط: دفع قسط واحد ولسه عليه مستحقات
+    let start = new Date(now.getTime() - (expired ? 100 : 10) * day);
+    let end = new Date(start.getTime() + (plan.durationDays - 1) * day);
+    if (expiringSoon) {
+      end = new Date(now.getTime() + 3 * day);
+      start = new Date(end.getTime() - (plan.durationDays - 1) * day);
+    }
+    const installmentAmount = Math.ceil((Number(plan.price) / 3) * 100) / 100;
     const membership = await prisma.membership.create({
       data: {
         memberId: member.id,
@@ -128,13 +179,15 @@ async function main() {
         endDate: end,
         status: expired ? 'EXPIRED' : 'ACTIVE',
         priceSnapshot: plan.price,
+        installmentCount: onInstallments ? 3 : null,
+        installmentAmount: onInstallments ? installmentAmount : null,
         createdById: admin.id,
       },
     });
     await prisma.payment.create({
       data: {
         membershipId: membership.id,
-        amount: plan.price,
+        amount: onInstallments ? installmentAmount : plan.price,
         method: i % 2 === 0 ? 'CASH' : 'INSTAPAY',
         receiptNumber: nextReceipt(),
         createdById: admin.id,

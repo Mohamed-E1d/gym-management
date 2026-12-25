@@ -208,7 +208,7 @@ export default function PaymentsPage() {
     <div>
       <Notice>{notice}</Notice>
       {error && (
-        <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">
+        <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
           {error}
         </p>
       )}

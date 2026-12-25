@@ -115,7 +115,7 @@ export function FormDialog({
         <form onSubmit={submit} className="grid gap-4">
           {children}
           {error && (
-            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
               {error}
             </p>
           )}
@@ -200,14 +200,14 @@ export function Checkbox({
 export function Notice({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="status" className="mb-4 rounded-lg bg-success/10 px-3 py-2 text-sm font-semibold text-success">
+    <p role="status" className="mb-4 rounded-lg bg-success/10 px-3 py-2 text-sm font-semibold text-success-text">
       {children}
     </p>
   );
 }
 
 export function RowActions({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap gap-1.5">{children}</div>;
+  return <div className="flex flex-wrap gap-2">{children}</div>;
 }
 
 export function SmallButton({
@@ -227,7 +227,7 @@ export function SmallButton({
       variant={variant}
       disabled={disabled}
       onClick={onClick}
-      className="min-h-9 px-3 text-xs"
+      className="min-h-11 px-4 text-sm"
     >
       {children}
     </Button>

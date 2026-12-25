@@ -6,14 +6,17 @@ import type { Trainer } from '@/components/public-sections';
 import { Card } from '@/components/ui/card';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { useApi } from '@/lib/use-api';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, WEEKDAYS_AR, WEEKDAYS_EN } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import Link from 'next/link';
 
 export default function TrainerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data, error, loading, reload } = useApi<{ data: Trainer & { availability: { weekday: number; startTime: string; endTime: string }[] } }>(
     `/api/v1/public/trainers/${id}`,
   );
-  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const { locale, t } = useLocale();
+  const days = locale === 'ar' ? WEEKDAYS_AR : WEEKDAYS_EN;
   return (
     <>
       <PublicNav />
@@ -44,6 +47,7 @@ export default function TrainerPage({ params }: { params: Promise<{ id: string }
                 <li key={i}>{days[w.weekday]}: {w.startTime} – {w.endTime}</li>
               ))}
             </ul>
+            <Link href="/signup" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 font-bold text-primary-foreground">{t('common.joinNow')}</Link>
           </Card>
         )}
       </main>
