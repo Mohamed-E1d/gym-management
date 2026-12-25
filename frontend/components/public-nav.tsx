@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Dumbbell, Menu, MessageCircle, X } from 'lucide-react';
+import { Clock, Dumbbell, MapPin, Menu, MessageCircle, Phone, X } from 'lucide-react';
 import { LanguageToggle, useLocale } from '@/lib/i18n';
 import { ThemeToggle } from './theme-toggle';
 
@@ -63,27 +63,90 @@ export function PublicNav({ overlay = false }: { overlay?: boolean }) {
   );
 }
 
-export function PublicFooter({ dark = false }: { dark?: boolean }) {
+/** فوتر موحّد على كل الصفحات العامة باتجاه موكاب v2: داكن #0B0D10،
+ *  برتقالي، حواف حادة وأزرار مقصوصة، صورة بوكسينج خفيفة على الطرف. */
+export function PublicFooter() {
   const { t } = useLocale();
+  const year = new Date().getFullYear();
+  const heading = "text-[12px] font-black uppercase tracking-[3px] text-[#ffb27a]";
+  const link = "inline-flex min-h-11 items-center font-semibold text-slate-300 transition-colors hover:text-[#ffb27a]";
   return (
-    <footer className={dark ? "border-t border-white/10 bg-[#0b0d10] text-white" : "border-t border-border"}>
-      <div className={dark ? "grid gap-6 px-5 py-10 text-sm sm:grid-cols-3 lg:px-14" : "mx-auto grid max-w-6xl gap-6 px-4 py-10 text-sm sm:grid-cols-3"}>
+    <footer className="relative overflow-hidden border-t-4 border-[#ff6b1a] bg-[#0b0d10] text-white">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/images/boxing.jpg" alt="" aria-hidden loading="lazy"
+        className="absolute inset-y-0 end-0 hidden h-full w-1/3 object-cover opacity-25 [mask-image:linear-gradient(to_left,black,transparent)] rtl:[mask-image:linear-gradient(to_right,black,transparent)] md:block" />
+      <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgba(11,13,16,.96)_55%,rgba(11,13,16,.55))] rtl:bg-[linear-gradient(270deg,rgba(11,13,16,.96)_55%,rgba(11,13,16,.55))]" />
+
+      <div className="relative mx-auto grid max-w-[1400px] gap-10 px-5 pb-12 pt-14 sm:grid-cols-2 sm:px-8 lg:grid-cols-[1.4fr_.8fr_1fr_1fr] lg:px-14">
         <div>
-          <p className="font-extrabold">{t('brand.name')}</p>
-          <p className="mt-1 text-muted">{t('brand.tagline')}</p>
+          <Link href="/" className="inline-flex min-h-11 items-center text-[26px] font-black tracking-[2px]">
+            IRON<span className="text-[#ff6b1a]">HOUSE</span>
+          </Link>
+          <p className="mt-1 text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a]">{t('brand.tagline')}</p>
+          <p className="mt-4 max-w-sm leading-relaxed text-slate-400">{t('footer.blurb')}</p>
+          <Link href="/signup" className="btn-skew mt-6 inline-flex min-h-[52px] items-center bg-[#ff6b1a] px-[30px] font-black tracking-wide text-[#16100b]">
+            {t('nav.join')}
+          </Link>
         </div>
-        <div className="text-muted">
-          <p>{t('footer.address')}</p>
-          <p className="mt-1">{t('footer.hours')}</p>
+
+        <nav aria-label={t('footer.explore')}>
+          <h2 className={heading}>{t('footer.explore')}</h2>
+          <ul className="mt-3 flex flex-col items-start">
+            {allLinks.map((l) => (
+              <li key={l.href}><Link href={l.href} className={link}>{t(l.key)}</Link></li>
+            ))}
+            <li><Link href="/login" className={link}>{t('nav.login')}</Link></li>
+          </ul>
+        </nav>
+
+        <div>
+          <h2 className={heading}>{t('footer.visit')}</h2>
+          <p className="mt-4 flex items-start gap-2.5 font-semibold leading-relaxed text-slate-200">
+            <MapPin size={18} className="mt-0.5 shrink-0 text-[#ff6b1a]" aria-hidden />
+            {t('footer.address')}
+          </p>
+          <div className="mt-4 flex items-start gap-2.5 text-slate-300">
+            <Clock size={18} className="mt-0.5 shrink-0 text-[#ff6b1a]" aria-hidden />
+            <dl className="space-y-1.5">
+              <div className="flex flex-wrap gap-x-2">
+                <dt className="font-bold text-white">{t('footer.daysWeek')}</dt>
+                <dd>{t('footer.hoursWeek')}</dd>
+              </div>
+              <div className="flex flex-wrap gap-x-2">
+                <dt className="font-bold text-white">{t('footer.daysFriday')}</dt>
+                <dd>{t('footer.hoursFriday')}</dd>
+              </div>
+            </dl>
+          </div>
         </div>
-        <div className="flex flex-col items-start gap-1">
-          <a href={GYM_WHATSAPP} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary-text">
-            <MessageCircle size={18} aria-hidden /> {t('footer.whatsapp')}
-          </a>
-          <a href={`tel:${GYM_PHONE}`} className="inline-flex min-h-11 items-center font-semibold" dir="ltr">0100 123 4567</a>
-          <span className="flex gap-4">
-            <Link href="/privacy" className="inline-flex min-h-11 items-center text-muted">{t('footer.privacy')}</Link>
-            <Link href="/terms" className="inline-flex min-h-11 items-center text-muted">{t('footer.terms')}</Link>
+
+        <div>
+          <h2 className={heading}>{t('footer.contact')}</h2>
+          <div className="mt-4 flex flex-col items-start gap-3">
+            <a href={GYM_WHATSAPP} target="_blank" rel="noreferrer"
+              className="btn-skew inline-flex min-h-[52px] items-center gap-2 bg-[#22c55e] px-7 font-black text-[#0b1f12]">
+              <MessageCircle size={19} aria-hidden /> {t('footer.whatsapp')}
+            </a>
+            <a href={`tel:${GYM_PHONE}`}
+              className="btn-skew inline-flex min-h-[52px] items-center gap-2 bg-white/10 px-7 font-extrabold text-white transition-colors hover:bg-white/20 hover:text-[#ffb27a]">
+              <Phone size={18} aria-hidden />
+              <span>{t('footer.call')}</span>
+              <span dir="ltr">0100 123 4567</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div aria-hidden className="cond relative select-none overflow-hidden text-center text-[15vw] font-black uppercase leading-[.78] tracking-tight text-white/[.06] lg:text-[190px]">
+        Iron House
+      </div>
+
+      <div className="relative border-t border-white/10">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3 text-sm text-slate-400 sm:px-8 lg:px-14">
+          <p>© {year} IRON HOUSE — {t('footer.rights')}</p>
+          <span className="ms-auto flex gap-5">
+            <Link href="/privacy" className="inline-flex min-h-11 items-center font-semibold transition-colors hover:text-[#ffb27a]">{t('footer.privacy')}</Link>
+            <Link href="/terms" className="inline-flex min-h-11 items-center font-semibold transition-colors hover:text-[#ffb27a]">{t('footer.terms')}</Link>
           </span>
         </div>
       </div>

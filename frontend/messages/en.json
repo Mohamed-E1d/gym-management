@@ -156,6 +156,16 @@
     "terms": "Terms",
     "address": "El-Gomhoreya Street, next to the stadium, Beni Suef",
     "hours": "Sat–Thu 6 AM – 11 PM · Fri 2 PM – 10 PM",
-    "whatsapp": "WhatsApp us"
+    "whatsapp": "WhatsApp us",
+    "blurb": "Full gym access, group classes and coaches in Beni Suef. Train solo, or add a personal trainer when you want one.",
+    "explore": "Explore",
+    "visit": "Visit us",
+    "contact": "Talk to us",
+    "call": "Call",
+    "daysWeek": "Sat – Thu",
+    "hoursWeek": "6 AM – 11 PM",
+    "daysFriday": "Friday",
+    "hoursFriday": "2 PM – 10 PM",
+    "rights": "All rights reserved."
   }
 }

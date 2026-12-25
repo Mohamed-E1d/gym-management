@@ -115,7 +115,7 @@ export default function HomePage() {
           </div>
         </section>
       </main>
-      <PublicFooter dark />
+      <PublicFooter />
     </div>
   );
 }

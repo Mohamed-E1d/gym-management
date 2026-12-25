@@ -156,3 +156,24 @@ Not applicable: Figma skills (no Figma file; approved mockups are the
 source). Photo licensing: mockup photos are real photography used for
 the portfolio demo; replace with licensed/own gym photos before
 commercial use.
+
+---
+
+# Skills audit — unified v2 footer stage
+
+Date: 2026-12-25. Scope: one dark professional footer on every public
+page (home, plans, classes, trainers, personal training, signup,
+checkout, privacy, terms) in the approved `mockups-v2/` direction —
+the mockup itself has no footer, so it was built from its language:
+#0B0D10, orange #FF6B1A, sharp corners, skewed buttons, IRONHOUSE
+wordmark. No backend changes, no new dependencies, no fake data
+(address, hours, phone and WhatsApp are the existing site values).
+
+| Skill | Checked | Found | Fixed |
+| --- | --- | --- | --- |
+| `frontend_design` | Footer reads as the same gym as the hero | Home had a plain dark footer, subpages a light generic one | Unified dark footer: orange top rule, faint boxing photo, giant IRON HOUSE watermark, skewed Join/WhatsApp/Call buttons |
+| `ui_ux_pro_max` | Hierarchy and next action | No nav links, hours crammed in one line | Brand + join, Explore links, Visit us (address, hours split Sat–Thu / Friday), Talk to us (WhatsApp, tap-to-call), legal bottom bar |
+| `web_design_guidelines` | Labels, landmarks, touch targets | Footer links were small text | `nav` landmark labelled, all links/buttons ≥44px, decorative photo `alt="" aria-hidden` |
+| `accessibility` | Contrast on dark, RTL | Muted text on the light footer; photo behind text | Slate-300/400 on #0B0D10, dark text on orange/green, gradient scrim over photo, logical properties + RTL mask/gradient variants, Arabic strings added |
+| `shadcn_ui` | Token/component consistency | One-off light footer styles | Reused `btn-skew`, `cond` and the v2 colour values already in the codebase; no new palette |
+| `webapp_testing` | Verification actually run | — | `npm run typecheck` clean, `npm run build` clean (48 routes), production server screenshot-checked desktop; live verified after deploy |
