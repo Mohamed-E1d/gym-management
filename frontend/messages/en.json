@@ -14,7 +14,7 @@
     "closeMenu": "Close menu"
   },
   "home": {
-    "heroTitle": "Your gym in Beni Suef, without the hassle.",
+    "heroTitle": "Stronger every single session.",
     "heroText": "Pick a membership, book your classes, and train with a coach if you want one. Pay online or at the front desk — your call.",
     "seePlans": "See membership plans",
     "pt": "Personal training",
@@ -29,7 +29,24 @@
     "address": "El-Gomhoreya Street, next to the stadium, Beni Suef",
     "hours": "Saturday to Thursday, 6 AM – 11 PM · Friday, 2 PM – 10 PM",
     "whatsapp": "Message us on WhatsApp",
-    "call": "Call the front desk"
+    "call": "Call the front desk",
+    "heroKicker": "Beni Suef · Est. for people who show up",
+    "openNow": "Open now",
+    "nextClass": "Next class",
+    "spotsLeft": "spots left",
+    "bookSpot": "Book your spot",
+    "whyTitle": "Built for people who actually train",
+    "whyQrTitle": "Walk in with QR",
+    "whyQrText": "Your entry code lives in your account. No card to lose, no queue at the desk.",
+    "whyClassesTitle": "Classes with a real cap",
+    "whyClassesText": "Every class has a limit and a waitlist, so the floor never turns into a crowd.",
+    "whyPtTitle": "Coaching, counted fairly",
+    "whyPtText": "PT sessions are credited back when you cancel in time. You pay for training you get.",
+    "whyFreezeTitle": "Freeze when life happens",
+    "whyFreezeText": "Travel, exams, injury — freeze your membership and pick up where you left off.",
+    "bestValue": "Best value",
+    "trainWith": "Train with",
+    "spots": "spots"
   },
   "common": {
     "loading": "Loading…",

@@ -74,3 +74,25 @@ body {
 .hero-muted { color: #475569; }
 .dark .hero-muted { color: rgb(255 255 255 / 0.72); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* IRON HOUSE v2 — صور وحركة بطاقة الجيم (الموكابس المعتمدة) */
+@keyframes kenburns { from { transform: scale(1.12); } to { transform: scale(1); } }
+.kenburns { animation: kenburns 14s ease-out both; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fade-up .8s cubic-bezier(.22,1,.36,1) both; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+[dir="rtl"] .marquee-track { animation-direction: reverse; }
+.marquee-track { animation: marquee 26s linear infinite; }
+@keyframes live-pulse { 0%,100% { box-shadow: 0 0 0 0 rgb(249 115 22 / .55); } 50% { box-shadow: 0 0 0 7px rgb(249 115 22 / 0); } }
+.live-dot { animation: live-pulse 1.8s ease-in-out infinite; }
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s ease, transform .7s cubic-bezier(.22,1,.36,1); }
+.reveal.is-visible { opacity: 1; transform: none; }
+.glass-card { background: rgb(23 26 33 / .62); border: 1px solid rgb(255 255 255 / .14); backdrop-filter: blur(10px); }
+.photo-card img { transition: transform .8s cubic-bezier(.22,1,.36,1); }
+.photo-card:hover img, .photo-card:focus-within img { transform: scale(1.07); }
+.lift { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s ease, border-color .35s ease; }
+.lift:hover { transform: translateY(-5px); box-shadow: 0 18px 40px -18px rgb(23 26 33 / .35); }
+.capacity-bar { transition: width 1s cubic-bezier(.22,1,.36,1); }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+}

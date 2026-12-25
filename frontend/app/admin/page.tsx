@@ -66,7 +66,16 @@ export default function AdminDashboard() {
   const d = data.data;
   return (
     <section>
-      <h1 className="mb-5 text-2xl font-extrabold">Dashboard</h1>
+      <div className="photo-card relative mb-6 overflow-hidden rounded-2xl bg-charcoal text-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/hero.jpg" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-50" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#171a21]/90 via-[#171a21]/55 to-transparent rtl:bg-gradient-to-l" aria-hidden />
+        <div className="relative px-6 py-8">
+          <p className="text-xs font-bold uppercase tracking-widest text-orange-400">IRON HOUSE · Front desk</p>
+          <h1 className="mt-1 text-3xl font-extrabold uppercase">Dashboard</h1>
+          <p className="mt-1 text-sm text-white/80">Members, money and today's floor — at a glance.</p>
+        </div>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <KpiCard label="Members" value={d.members} />
         <KpiCard label="Active memberships" value={d.activeMemberships} />

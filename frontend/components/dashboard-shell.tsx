@@ -115,10 +115,15 @@ export function DashboardShell({ role, menu, children }: { role: CurrentUser['ro
 
   const sidebar = (
     <div className="flex h-full flex-col overflow-y-auto bg-charcoal text-white">
-      <Link href="/" className="flex min-h-11 items-center gap-2 px-5 py-5 font-extrabold tracking-wide">
+      <div className="relative overflow-hidden">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/hero.jpg" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-40" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#171a21] to-transparent" aria-hidden />
+      <Link href="/" className="relative flex min-h-11 items-center gap-2 px-5 pb-8 pt-6 font-extrabold tracking-wide">
         <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Dumbbell size={20} aria-hidden /></span>
         IRON HOUSE
       </Link>
+      </div>
       <nav className="grid gap-1 px-3" aria-label={t('common.dashboard')}>
         {menu.map((item) => (
           <Link key={item.href} href={item.href} onClick={() => setOpen(false)}

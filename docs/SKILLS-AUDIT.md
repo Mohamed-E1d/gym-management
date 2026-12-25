@@ -128,3 +128,31 @@ Skills invoked by name for this stage, and what each actually did:
   `RESEND_API_KEY` + verified sender), real Paymob/Fawry checkout
   (needs merchant account), automated WhatsApp (needs WhatsApp
   Business API approval).
+
+---
+
+# Skills audit — IRON HOUSE v2 visual identity stage
+
+Date: 2026-12-25. Scope: frontend visual identity from the approved
+`mockups-v2/` direction, pushed further to pull customers in: full-screen
+photo hero, motion, photo cards, dashboard banners. No backend changes,
+no fake numbers (next class / spots left / best value are computed from
+live API data), no invented testimonials.
+
+| Skill | Checked | Found | Fixed |
+| --- | --- | --- | --- |
+| `frontend_design` | Identity: does it read as a gym in 3 seconds? | Plain brochure hero, no photography, generic cards | Full-viewport deadlift photo hero with slow Ken Burns zoom, huge uppercase headline, orange marquee, dark photo bands (PT, why-us, visit), trainer/class photo cards |
+| `ui_ux_pro_max` | Hierarchy, CTA clarity, motion purpose | Join CTA competed with secondary links; no live signal | One dominant Join now, glass "open now + next class + spots left" card from real class data, reveal-on-scroll, hover zoom/lift, capacity bars |
+| `web_design_guidelines` | Labels, alt text, touch targets | New imagery needed alt/aria decisions | Decorative images `alt="" aria-hidden`, meaningful hero/trainer alts, CTAs ≥44px, capacity bar labelled |
+| `accessibility` | Contrast over photos, reduced motion, RTL | White text over bright skin on mobile was weak | Stronger charcoal overlays, dark text on orange kept (AA), all animation killed under `prefers-reduced-motion`, reveal content visible without motion, marquee direction flips in RTL |
+| `shadcn_ui` | Token/component consistency | Photo sections risked one-off styles | Existing Card/Button tokens reused; glass-card + lift utilities in globals, no new colour palette |
+| `react_best_practices` | Client weight, image loading | Hero is LCP; below-fold photos must not block | Hero image eager (plain img, no optimizer config needed), below-fold `loading="lazy"`, images compressed to ~90–115 KB each in `frontend/public/images/` |
+| `composition_patterns` | Reuse across pages | Subpages had bare headings | Composed `PageHero`, `SectionHeading`, `Reveal`, `Marquee`, `NextClassCard`, `WhyIronHouse` in `components/showcase.tsx`, reused on home/plans/trainers/classes/PT |
+| `performance` | Bundle + asset weight | 620 KB PT photo in mockups | Recompressed all four photos (total ~390 KB), no new dependencies, CSS-only animation |
+| `web_quality_audit` | Honest states, dead ends | "23 in the gym" mockup number would be fake | Replaced with real next-class/spots data; loading/empty/error states kept on every section |
+| `webapp_testing` | Verification actually run | — | `npm run typecheck` clean, `npm run build` clean, production server screenshot-checked desktop + mobile (headless Chromium), live API classes/plans verified |
+
+Not applicable: Figma skills (no Figma file; approved mockups are the
+source). Photo licensing: mockup photos are real photography used for
+the portfolio demo; replace with licensed/own gym photos before
+commercial use.

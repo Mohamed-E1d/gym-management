@@ -25,7 +25,16 @@ export default function MemberDashboard() {
   const d = data.data;
   return (
     <section>
-      <h1 className="mb-5 text-2xl font-extrabold">Dashboard</h1>
+      <div className="photo-card relative mb-6 overflow-hidden rounded-2xl bg-charcoal text-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/class.jpg" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-55" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#171a21]/90 via-[#171a21]/55 to-transparent rtl:bg-gradient-to-l" aria-hidden />
+        <div className="relative px-6 py-8">
+          <p className="text-xs font-bold uppercase tracking-widest text-orange-400">IRON HOUSE</p>
+          <h1 className="mt-1 text-3xl font-extrabold uppercase">Dashboard</h1>
+          <p className="mt-1 text-sm text-white/80">Show your QR at the door and get to work.</p>
+        </div>
+      </div>
       <Suspense fallback={null}><PaidNotice /></Suspense>
       <div className="grid gap-4 sm:grid-cols-3">
         <KpiCard
