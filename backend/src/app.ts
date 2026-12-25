@@ -59,3 +59,6 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     .status(500)
     .json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } });
 });
+
+// Vercel serverless entry point
+export default app;
