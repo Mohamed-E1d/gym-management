@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ArrowDown, Clock, Flame, QrCode, Snowflake, Users, Zap } from 'lucide-react';
+import { QrCode, Snowflake, Users, Zap } from 'lucide-react';
 import { useApi } from '@/lib/use-api';
 import { useLocale } from '@/lib/i18n';
 import { formatDate, formatTime } from '@/lib/format';
@@ -33,51 +33,86 @@ export function Reveal({ children, delay = 0, className = '' }: { children: Reac
 export function Marquee() {
   const { locale } = useLocale();
   const words = locale === 'ar'
-    ? ['من غير أعذار', 'اتمرّن تقيل', 'كلاسات كل يوم', 'مدربين معاك', 'ادخل بـ QR']
-    : ['NO EXCUSES', 'TRAIN HEAVY', 'CLASSES EVERY DAY', 'COACHES ON THE FLOOR', 'QR ENTRY'];
-  const row = [...words, ...words, ...words];
+    ? ['من غير أعذار', 'اتمرّن تقيل', 'HIIT', 'بوكسينج', 'باورليفتينج', 'تدريب خاص']
+    : ['NO EXCUSES', 'TRAIN STRONG', 'HIIT', 'BOXING', 'POWERLIFTING', 'PERSONAL TRAINING'];
+  const row = [...words, ...words];
   return (
-    <div className="overflow-hidden bg-primary py-3 text-primary-foreground" aria-hidden>
-      <div className="marquee-track flex w-max items-center gap-8 pe-8 font-extrabold uppercase tracking-widest">
+    <div className="flex h-11 items-center overflow-hidden bg-[#ff6b1a] text-[#16100b]" aria-hidden>
+      <div className="marquee-track flex w-max items-center gap-3 pe-3 text-[15px] font-black uppercase tracking-[2px]">
         {[...row, ...row].map((w, i) => (
-          <span key={i} className="flex items-center gap-8 whitespace-nowrap">
-            {w} <Flame size={18} />
-          </span>
+          <span key={i} className="flex items-center gap-3 whitespace-nowrap">{w} <span aria-hidden>✦</span></span>
         ))}
       </div>
     </div>
   );
 }
 
-/** أقرب كلاس جاي من البيانات الحقيقية — مش رقم وهمي */
+/** كارت اللايف في الموكاب — بأقرب كلاس حقيقي وأماكنه الفاضية */
 export function NextClassCard() {
   const { t } = useLocale();
   const { data } = useApi<{ data: any[] }>('/api/v1/public/classes');
   const next = data?.data?.[0];
+  const spots = next ? (next.spotsLeft ?? Math.max(0, (next.capacity ?? 0) - (next.bookedCount ?? 0))) : null;
   return (
-    <div className="glass-card rounded-2xl p-5 text-white">
-      <p className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-orange-300">
-        <span className="live-dot size-2.5 rounded-full bg-orange-400" aria-hidden />
-        {t('home.openNow')}
-      </p>
-      <p className="mt-2 flex items-center gap-2 font-semibold">
-        <Clock size={16} aria-hidden /> {t('home.hours')}
+    <div className="w-[250px] border border-white/20 border-s-4 border-s-green-500 bg-[#0a0c0f]/75 p-4 text-white backdrop-blur-md">
+      <p className="flex items-start gap-2">
+        <span className="dot-pulse mt-2.5 size-[9px] shrink-0 rounded-full bg-green-500" aria-hidden />
+        <strong className="text-[30px] font-extrabold leading-tight">
+          {spots != null ? `${spots} ${t('home.spotsLeft')}` : t('home.openNow')}
+        </strong>
       </p>
       {next && (
-        <p className="mt-3 border-t border-white/15 pt-3 text-sm text-white/85">
-          {t('home.nextClass')}: <strong className="text-white">{next.name}</strong>
-          {trainerName(next) ? ` · ${trainerName(next)}` : ''}
+        <p className="mt-1 text-[13px] leading-relaxed text-slate-300">
+          {t('home.nextClass')}: {next.name}
+          {trainerName(next) ? ` ${t('home.with')} ${trainerName(next)}` : ''}
           <span className="block" dir="auto">{when(next)}</span>
-          {next.capacity != null && (
-            <span className="mt-1 block font-semibold text-orange-200">
-              {next.spotsLeft ?? Math.max(0, next.capacity - (next.bookedCount ?? next.enrolledCount ?? 0))} {t('home.spotsLeft')}
-            </span>
-          )}
         </p>
       )}
-      <Link href="/classes" className="mt-4 inline-flex min-h-11 items-center gap-2 font-bold text-orange-300 hover:text-orange-200">
-        {t('home.bookSpot')} <ArrowDown size={16} className="-rotate-90 rtl:rotate-90" aria-hidden />
+      <Link href="/classes" className="mt-2 inline-flex min-h-11 items-center font-bold text-[#ffb27a] hover:text-white">
+        {t('home.bookSpot')}
       </Link>
+    </div>
+  );
+}
+
+/** شريط أسعار الهيرو في الموكاب — من الخطط الحقيقية وبنفس الترتيب */
+export function HeroPlans() {
+  const { t } = useLocale();
+  const { data } = useApi<{ data: any[] }>('/api/v1/public/plans');
+  const plans = [...(data?.data ?? [])].sort((a, b) =>
+    (a.isFamily ? 1 : 0) - (b.isFamily ? 1 : 0) || a.durationDays - b.durationDays);
+  if (!plans.length) return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-3.5" aria-hidden>
+      {[0, 1, 2, 3].map((i) => <div key={i} className="h-[104px] animate-pulse border border-white/15 bg-[#0d1014]/85" />)}
+    </div>
+  );
+  const monthly = plans.find((x) => !x.isFamily && x.durationDays <= 31);
+  const note = (plan: any) => {
+    if (plan.isFamily) return t('home.trainTogether');
+    if (plan.durationDays >= 180) return t('home.bestValueFreeze');
+    if (monthly && plan.durationDays > 31) {
+      const save = Number(monthly.price) * Math.round(plan.durationDays / 30) - Number(plan.price);
+      if (save > 0) return t('home.saveAmount', { amount: `${save.toLocaleString('en-EG')} EGP` });
+    }
+    return t('home.fullAccessClasses');
+  };
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-3.5">
+      {plans.map((plan) => {
+        const pop = !plan.isFamily && plan.durationDays === 90;
+        return (
+          <Link key={plan.id} href={`/signup?planId=${plan.id}`}
+            className={`block border p-4 backdrop-blur-md transition-colors lg:px-5 lg:py-[18px] ${pop ? 'border-[#ff6b1a] bg-[#ff6b1a]/15' : 'border-white/15 bg-[#0d1014]/85 hover:border-white/40'}`}>
+            <small className="text-[11px] font-black uppercase tracking-[1.5px] text-[#fdba74]">
+              {pop ? `${t('home.mostJoined')} · ` : ''}{plan.isFamily ? `${t('common.familyPlan')} · ${plan.maxFamilyMembers ?? 4} ${t('home.people')}` : plan.name}
+            </small>
+            <strong className="my-1 block text-[27px] font-extrabold leading-none tabular-nums">
+              {Number(plan.price).toLocaleString('en-EG')} EGP
+            </strong>
+            <span className="text-[13px] text-slate-300">{note(plan)}</span>
+          </Link>
+        );
+      })}
     </div>
   );
 }
@@ -94,15 +129,15 @@ export function WhyIronHouse() {
     <section className="relative overflow-hidden bg-charcoal text-white">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/images/boxing.jpg" alt="" aria-hidden className="absolute inset-y-0 end-0 hidden h-full w-2/5 object-cover opacity-45 [mask-image:linear-gradient(to_left,black,transparent)] rtl:[mask-image:linear-gradient(to_right,black,transparent)] lg:block" />
-      <div className="relative mx-auto max-w-6xl px-4 py-16 sm:py-20">
+      <div className="relative px-5 py-16 sm:px-8 lg:px-14 lg:py-20">
         <Reveal>
           <p className="font-bold uppercase tracking-widest text-orange-400">{t('brand.name')}</p>
-          <h2 className="mt-2 max-w-xl text-3xl font-extrabold uppercase leading-tight sm:text-5xl">{t('home.whyTitle')}</h2>
+          <h2 className="cond mt-2 max-w-xl text-[42px] font-black uppercase leading-[.95] sm:text-[54px]">{t('home.whyTitle')}</h2>
         </Reveal>
         <div className="mt-10 grid max-w-3xl gap-4 sm:grid-cols-2">
           {items.map((item, i) => (
             <Reveal key={item.title} delay={i * 90}>
-              <div className="glass-card h-full rounded-2xl p-5 transition-transform duration-300 hover:-translate-y-1">
+              <div className="glass-card h-full p-5 transition-transform duration-300 hover:-translate-y-1">
                 <item.icon size={26} className="text-orange-400" aria-hidden />
                 <h3 className="mt-3 font-extrabold">{item.title}</h3>
                 <p className="mt-1 text-sm leading-relaxed text-white/75">{item.text}</p>

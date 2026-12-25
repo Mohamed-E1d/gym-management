@@ -1,110 +1,113 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowDown, Clock, MapPin, MessageCircle } from 'lucide-react';
+import { Clock, MapPin, MessageCircle } from 'lucide-react';
 import { GYM_WHATSAPP, PublicFooter, PublicNav } from '@/components/public-nav';
-import { ClassesSection, PlansSection, PtPackagesSection, TrainersSection } from '@/components/public-sections';
-import { Marquee, NextClassCard, Reveal, SectionHeading, WhyIronHouse } from '@/components/showcase';
+import { ClassesSection, PtPackagesSection, TrainersSection } from '@/components/public-sections';
+import { HeroPlans, Marquee, NextClassCard, Reveal, WhyIronHouse } from '@/components/showcase';
 import { useLocale } from '@/lib/i18n';
 
+/** الهوم على موكاب v2 حرفيًا: ناف شفاف فوق الصورة، عنوان ثلاثي،
+ *  كارت لايف فوق يمين، شريط أسعار داخل الهيرو، وشريط برتقالي تحت. */
 export default function HomePage() {
   const { t } = useLocale();
   return (
-    <>
-      <PublicNav />
+    <div className="bg-[#0b0d10] text-white">
+      <PublicNav overlay />
       <main>
-        {/* هيرو ملء الشاشة بصورة تمرين حقيقية */}
-        <section className="relative flex min-h-[92svh] items-end overflow-hidden bg-charcoal text-white">
+        <section className="relative overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/hero.jpg" alt={t('home.heroTitle')} className="kenburns absolute inset-0 h-full w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#171a21] via-[#171a21]/70 to-[#171a21]/35" aria-hidden />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#171a21]/70 via-transparent to-transparent rtl:bg-gradient-to-l" aria-hidden />
-          <div className="relative mx-auto grid w-full max-w-6xl items-end gap-8 px-4 pb-14 pt-36 lg:grid-cols-[1.5fr_1fr]">
-            <div>
-              <p className="fade-up flex items-center gap-3 font-bold uppercase tracking-widest text-orange-400">
-                <span className="h-0.5 w-12 bg-primary" aria-hidden /> {t('home.heroKicker')}
-              </p>
-              <h1 className="fade-up mt-4 max-w-3xl text-5xl font-extrabold uppercase leading-[0.98] sm:text-7xl" style={{ animationDelay: '100ms' }}>
-                {t('home.heroTitle')}
+          <img src="/images/hero.jpg" alt="" aria-hidden
+            className="absolute inset-0 h-full w-full object-cover object-[62%_18%] [filter:saturate(1.15)_contrast(1.08)]" />
+          <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,6,8,.94)_8%,rgba(5,6,8,.62)_46%,rgba(5,6,8,.12)_78%),linear-gradient(0deg,rgba(5,6,8,.92),transparent_42%)] rtl:bg-[linear-gradient(270deg,rgba(5,6,8,.94)_8%,rgba(5,6,8,.62)_46%,rgba(5,6,8,.12)_78%),linear-gradient(0deg,rgba(5,6,8,.92),transparent_42%)]" />
+
+          <div className="relative px-5 pb-16 pt-28 sm:px-8 lg:min-h-[800px] lg:px-14 lg:pb-0 lg:pt-[118px]">
+            <div className="fade-up max-w-[760px]">
+              <p className="text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a]">{t('home.heroKicker')}</p>
+              <h1 className="cond my-3.5 text-[52px] font-black uppercase leading-[.92] tracking-[-1px] sm:text-[64px] lg:text-[74px]">
+                {t('home.heroLine1')}<br />
+                <span className="text-stroke">{t('home.heroLine2')}</span><br />
+                <span className="text-[#ff6b1a]">{t('home.heroLine3')}</span>
               </h1>
-              <p className="fade-up mt-5 max-w-xl text-lg leading-relaxed text-white/85" style={{ animationDelay: '200ms' }}>{t('home.heroText')}</p>
-              <div className="fade-up mt-8 flex flex-wrap gap-3" style={{ animationDelay: '300ms' }}>
-                <Link href="/signup" className="inline-flex min-h-12 items-center rounded-lg bg-primary px-7 text-base font-extrabold uppercase tracking-wide text-primary-foreground transition-transform hover:-translate-y-0.5">
-                  {t('common.joinNow')}
+              <p className="mb-7 max-w-[540px] text-[17.5px] leading-[1.55] text-slate-200">{t('home.heroText')}</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href="/signup" className="btn-skew inline-flex min-h-[52px] items-center bg-[#ff6b1a] px-[30px] font-black tracking-wide text-[#16100b]">
+                  {t('home.startFor', { price: '500 EGP' })}
                 </Link>
-                <Link href="/plans" className="glass-card inline-flex min-h-12 items-center rounded-lg px-7 font-bold text-white transition-transform hover:-translate-y-0.5">
-                  {t('home.seePlans')}
+                <Link href="#classes" className="btn-skew inline-flex min-h-[52px] items-center border-2 border-white/85 px-7 font-extrabold text-white">
+                  {t('home.seeClasses')}
                 </Link>
               </div>
-              <p className="fade-up mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold text-white/75" style={{ animationDelay: '400ms' }}>
-                <span className="inline-flex items-center gap-2"><MapPin size={16} className="text-orange-400" aria-hidden />{t('home.address')}</span>
-                <span className="inline-flex items-center gap-2"><Clock size={16} className="text-orange-400" aria-hidden />{t('home.hours')}</span>
-              </p>
             </div>
-            <div className="fade-up" style={{ animationDelay: '350ms' }}>
+
+            <div className="fade-up mt-8 lg:absolute lg:end-14 lg:top-[150px] lg:mt-0" style={{ animationDelay: '200ms' }}>
               <NextClassCard />
             </div>
+
+            <div id="plans" className="fade-up mt-10 scroll-mt-24 lg:absolute lg:inset-x-14 lg:bottom-16 lg:mt-0" style={{ animationDelay: '300ms' }}>
+              <HeroPlans />
+            </div>
           </div>
-          <a href="#plans" aria-label={t('home.seePlans')} className="absolute bottom-4 left-1/2 hidden -translate-x-1/2 text-white/70 lg:block">
-            <ArrowDown className="animate-bounce" aria-hidden />
-          </a>
+
+          <div className="relative lg:absolute lg:inset-x-0 lg:bottom-0">
+            <Marquee />
+          </div>
         </section>
 
-        <Marquee />
+        {/* المدربين — موكاب 02 */}
+        <section className="px-5 py-16 sm:px-8 lg:px-14 lg:py-20">
+          <Reveal>
+            <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+              <h2 className="cond text-[42px] font-black uppercase leading-[.95] sm:text-[54px]">
+                {t('home.coachesTitle1')}<br /><span className="text-[#ff6b1a]">{t('home.coachesTitle2')}</span>
+              </h2>
+              <p className="max-w-sm leading-relaxed text-slate-400">{t('home.coachesText')}</p>
+            </div>
+          </Reveal>
+          <TrainersSection />
+        </section>
 
-        <section id="plans" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:py-20">
-          <SectionHeading kicker={t('nav.plans')} title={t('home.plansTitle')} text={t('home.plansText')} />
-          <PlansSection />
+        {/* كلاسات النهاردة — جدول موكاب 02 */}
+        <section id="classes" className="scroll-mt-8 px-5 pb-16 sm:px-8 lg:px-14 lg:pb-20">
+          <Reveal><ClassesSection /></Reveal>
         </section>
 
         <WhyIronHouse />
 
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-20">
-          <SectionHeading kicker={t('nav.classes')} title={t('home.classesTitle')} text={t('home.classesText')} />
-          <ClassesSection />
-        </section>
-
         {/* تدريب خاص — صورة وكلام جنب بعض */}
-        <section className="bg-charcoal text-white">
-          <div className="mx-auto grid max-w-6xl items-stretch lg:grid-cols-2">
+        <section className="bg-[#0b0d10] text-white">
+          <div className="grid items-stretch lg:grid-cols-2">
             <div className="photo-card relative min-h-72 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/images/pt.jpg" alt={t('home.ptTitle')} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#171a21]/70 to-transparent" aria-hidden />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" aria-hidden />
             </div>
-            <div className="px-4 py-14 sm:px-10 sm:py-16">
+            <div className="px-5 py-14 sm:px-8 lg:px-14 lg:py-16">
               <Reveal>
-                <p className="flex items-center gap-3 font-bold uppercase tracking-widest text-orange-400">
-                  <span className="h-0.5 w-10 bg-primary" aria-hidden /> {t('nav.personalTraining')}
-                </p>
-                <h2 className="mt-2 text-3xl font-extrabold uppercase leading-tight sm:text-4xl">{t('home.ptTitle')}</h2>
-                <p className="mb-8 mt-3 max-w-xl leading-relaxed text-white/80">{t('home.ptText')}</p>
+                <p className="text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a]">{t('nav.personalTraining')}</p>
+                <h2 className="cond mt-2 text-[42px] font-black uppercase leading-[.95]">{t('home.ptTitle')}</h2>
+                <p className="mb-8 mt-3 max-w-xl leading-relaxed text-slate-300">{t('home.ptText')}</p>
               </Reveal>
               <PtPackagesSection dark />
             </div>
           </div>
         </section>
 
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:py-20">
-          <SectionHeading kicker={t('nav.trainers')} title={t('home.trainersTitle')} />
-          <TrainersSection />
-        </section>
-
         {/* زيارة المكان */}
-        <section className="relative overflow-hidden bg-charcoal text-white">
+        <section className="relative overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/images/class.jpg" alt="" aria-hidden loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-50" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#171a21] via-[#171a21]/75 to-transparent rtl:bg-gradient-to-l" aria-hidden />
-          <div className="relative mx-auto max-w-6xl px-4 py-16 sm:py-24">
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,6,8,.95),rgba(5,6,8,.65)_55%,transparent)] rtl:bg-[linear-gradient(270deg,rgba(5,6,8,.95),rgba(5,6,8,.65)_55%,transparent)]" aria-hidden />
+          <div className="relative px-5 py-16 sm:px-8 lg:px-14 lg:py-24">
             <Reveal>
-              <h2 className="max-w-xl text-3xl font-extrabold uppercase leading-tight sm:text-5xl">{t('home.visitTitle')}</h2>
-              <p className="mt-4 flex items-center gap-2 font-semibold text-white/85"><MapPin size={18} className="text-orange-400" aria-hidden />{t('home.address')}</p>
-              <p className="mt-1 flex items-center gap-2 font-semibold text-white/85"><Clock size={18} className="text-orange-400" aria-hidden />{t('home.hours')}</p>
+              <h2 className="cond max-w-xl text-[42px] font-black uppercase leading-[.95] sm:text-[54px]">{t('home.visitTitle')}</h2>
+              <p className="mt-4 flex items-center gap-2 font-semibold text-white/85"><MapPin size={18} className="text-[#ff6b1a]" aria-hidden />{t('home.address')}</p>
+              <p className="mt-1 flex items-center gap-2 font-semibold text-white/85"><Clock size={18} className="text-[#ff6b1a]" aria-hidden />{t('home.hours')}</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/signup" className="inline-flex min-h-12 items-center rounded-lg bg-primary px-7 font-extrabold uppercase tracking-wide text-primary-foreground transition-transform hover:-translate-y-0.5">
+                <Link href="/signup" className="btn-skew inline-flex min-h-[52px] items-center bg-[#ff6b1a] px-[30px] font-black text-[#16100b]">
                   {t('common.joinNow')}
                 </Link>
-                <a href={GYM_WHATSAPP} target="_blank" rel="noreferrer" className="glass-card inline-flex min-h-12 items-center gap-2 rounded-lg px-6 font-bold text-white transition-transform hover:-translate-y-0.5">
+                <a href={GYM_WHATSAPP} target="_blank" rel="noreferrer" className="btn-skew inline-flex min-h-[52px] items-center gap-2 border-2 border-white/85 px-7 font-extrabold text-white">
                   <MessageCircle size={18} aria-hidden />{t('home.whatsapp')}
                 </a>
               </div>
@@ -112,7 +115,7 @@ export default function HomePage() {
           </div>
         </section>
       </main>
-      <PublicFooter />
-    </>
+      <PublicFooter dark />
+    </div>
   );
 }

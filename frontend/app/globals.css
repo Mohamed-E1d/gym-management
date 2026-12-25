@@ -96,3 +96,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; }
 }
+
+/* موكاب v2 حرفيًا: زرار مقصوص، عنوان مفرّغ، خط مضغوط */
+.btn-skew { clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+[dir="rtl"] .btn-skew { clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 100%, 10px 100%); }
+.text-stroke { color: transparent; -webkit-text-stroke: 2.5px #fff; }
+.cond { font-family: "Arial Narrow", "Inter", "IBM Plex Sans Arabic", sans-serif; font-stretch: condensed; }
+@keyframes dot-pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+.dot-pulse { animation: dot-pulse 1.4s ease-in-out infinite; }
