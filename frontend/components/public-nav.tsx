@@ -42,7 +42,7 @@ export function PublicNav({ overlay = false }: { overlay?: boolean }) {
           <LanguageToggle />
           {!overlay && <ThemeToggle />}
           <Link href="/login" className={overlay ? "hidden min-h-11 items-center text-[15px] font-bold hover:text-[#ffb27a] sm:inline-flex" : "hidden min-h-11 items-center rounded-lg px-3 text-sm font-semibold hover:bg-surface sm:inline-flex"}>{t('nav.login')}</Link>
-          <Link href="/signup" className={overlay ? "btn-skew inline-flex min-h-11 items-center bg-[#ff6b1a] px-6 text-[15px] font-black text-[#16100b]" : "inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"}>{t('nav.join')}</Link>
+          <Link href="/signup" className={overlay ? "btn-skew inline-flex min-h-11 shrink-0 items-center whitespace-nowrap bg-[#ff6b1a] px-4 text-[14px] font-black text-[#16100b] sm:px-6 sm:text-[15px]" : "inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground"}>{t('nav.join')}</Link>
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
             aria-label={open ? t('nav.closeMenu') : t('nav.menu')}
             className={overlay ? "grid min-h-11 min-w-11 place-items-center md:hidden" : "grid min-h-11 min-w-11 place-items-center rounded-lg hover:bg-surface md:hidden"}>
