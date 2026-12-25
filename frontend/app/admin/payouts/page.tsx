@@ -8,19 +8,22 @@ import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatMoney } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import { enumText, type Translate, errorText } from '@/components/display';
 
 const METHODS = [
-  { value: 'CASH', label: 'Cash' },
-  { value: 'CARD_POS', label: 'Card (POS)' },
-  { value: 'INSTAPAY', label: 'InstaPay' },
-  { value: 'BANK_TRANSFER', label: 'Bank transfer' },
+  { value: 'CASH' },
+  { value: 'CARD_POS' },
+  { value: 'INSTAPAY' },
+  { value: 'BANK_TRANSFER' },
 ];
 
-function methodLabel(value: string) {
-  return METHODS.find((m) => m.value === value)?.label ?? value.replaceAll('_', ' ');
+function methodLabel(value: string, t: Translate) {
+  return enumText(t, value);
 }
 
 export default function PayoutsPage() {
+  const { locale, t } = useLocale();
   const trainers = useApi<{ data: any[] }>('/api/v1/admin/trainers');
 
   const [notice, setNotice] = useState('');
@@ -62,7 +65,7 @@ export default function PayoutsPage() {
         if (!cancelled) {
           setPending([]);
           setSelectedIds([]);
-          setPendingError(err instanceof Error ? err.message : 'Could not load pending commissions.');
+          setPendingError(err instanceof Error ? err.message : t('app.could_not_load_pending_commissions_a5f6d1'));
         }
       })
       .finally(() => {
@@ -85,8 +88,8 @@ export default function PayoutsPage() {
   }
 
   async function review() {
-    if (!trainerId) throw new Error('Choose a coach first.');
-    if (selectedIds.length === 0) throw new Error('Pick at least one pending commission to pay out.');
+    if (!trainerId) throw new Error(t('app.choose_a_coach_first_d7b1e7'));
+    if (selectedIds.length === 0) throw new Error(t('app.pick_at_least_one_pending_b94976'));
     setConfirmOpen(true);
   }
 
@@ -97,8 +100,8 @@ export default function PayoutsPage() {
     });
     savedRef.current = true;
     setNotice(
-      `Paid ${formatMoney(res.data.totalAmount)} to ${trainer?.user.name ?? 'the coach'} ` +
-        `by ${methodLabel(method)} — ${selectedIds.length} commission${selectedIds.length === 1 ? '' : 's'} settled.`,
+      `${t('app.paid_to_84496f', { v0: formatMoney(res.data.totalAmount), v1: trainer?.user.name ?? t('app.the_coach_d406bc') })} ` +
+        t('app.by_commission_settled_3031af', { v0: methodLabel(method, t), v1: selectedIds.length, v2: selectedIds.length === 1 ? '' : 's' }),
     );
     setRefreshKey((k) => k + 1);
   }
@@ -119,54 +122,53 @@ export default function PayoutsPage() {
       <Notice>{notice}</Notice>
       <ListPage<any>
         key={refreshKey}
-        title="Payouts"
+        title={t('app.payouts_43762a')}
         endpoint="/api/v1/admin/payouts"
-        actions={<Button onClick={openForm}>Pay out commissions</Button>}
+        actions={<Button onClick={openForm}>{t('app.pay_out_commissions_5af366')}</Button>}
         columns={[
-          { label: 'Coach', render: (r) => r.trainer.user.name },
-          { label: 'Total', render: (r) => formatMoney(r.totalAmount) },
-          { label: 'Method', render: (r) => methodLabel(r.method) },
-          { label: 'Paid', render: (r) => formatDate(r.paidAt) },
-          { label: 'Items', render: (r) => r.items.length },
+          { label: t('app.coach_a8cbab'), render: (r) => r.trainer.user.name },
+          { label: t('app.total_96b014'), render: (r) => <bdi dir="ltr">{formatMoney(r.totalAmount)}</bdi> },
+          { label: t('app.method_4c3880'), render: (r) => methodLabel(r.method, t) },
+          { label: t('app.paid_e0010a'), render: (r) => <bdi dir="ltr">{formatDate(r.paidAt)}</bdi> },
+          { label: t('app.items_9dea40'), render: (r) => r.items.length },
         ]}
       />
 
       <FormDialog
         open={formOpen}
-        title="Pay out commissions"
-        description="Pick a coach, then choose which pending commissions this payout covers. You will check the total before saving."
-        submitLabel="Review payout"
-        pendingLabel="Checking…"
+        title={t('app.pay_out_commissions_5af366')}
+        description={t('app.pick_a_coach_then_choose_d96915')}
+        submitLabel={t('app.review_payout_a59d91')}
+        pendingLabel={t('app.checking_cbe701')}
         onClose={() => setFormOpen(false)}
         onSubmit={review}
       >
-        <Field label="Coach">
+        <Field label={t('app.coach_a8cbab')}>
           <Select required value={trainerId} onChange={(e) => setTrainerId(e.target.value)}>
-            <option value="">Choose a coach…</option>
-            {(trainers.data?.data ?? []).map((t) => (
-              <option key={t.userId} value={t.userId}>
-                {t.user.name}
+            <option value="">{t('app.choose_a_coach_264085')}</option>
+            {(trainers.data?.data ?? []).map((trainer) => (
+              <option key={trainer.userId} value={trainer.userId}>
+                {trainer.user.name}
               </option>
             ))}
           </Select>
         </Field>
 
-        {trainerId && loadingPending && <p className="text-sm text-muted">Loading pending commissions…</p>}
+        {trainerId && loadingPending && <p className="text-sm text-muted">{t('app.loading_pending_commissions_9b4334')}</p>}
         {trainerId && pendingError && (
           <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
-            {pendingError}
+            {errorText(t, locale, pendingError)}
           </p>
         )}
         {trainerId && !loadingPending && !pendingError && pending.length === 0 && (
           <p className="rounded-lg bg-background px-3 py-2 text-sm">
-            {trainer?.user.name} has no pending commissions right now.
-          </p>
+            {trainer?.user.name} {' '}{t('app.has_no_pending_commissions_right_0186e2')}</p>
         )}
         {pending.length > 0 && (
           <fieldset>
-            <legend className="mb-1 text-sm font-semibold">Pending commissions</legend>
+            <legend className="mb-1 text-sm font-semibold">{t('app.pending_commissions_b5e732')}</legend>
             <Checkbox
-              label={`Select all (${pending.length})`}
+              label={t('app.select_all_6714fc', { v0: pending.length })}
               checked={selectedIds.length === pending.length}
               onChange={(checked) => setSelectedIds(checked ? pending.map((c) => c.id) : [])}
             />
@@ -181,17 +183,17 @@ export default function PayoutsPage() {
               ))}
             </div>
             <p className="mt-2 text-sm">
-              {selectedIds.length} of {pending.length} selected — total{' '}
-              <strong className="tabular-nums">{formatMoney(total)}</strong>
+              {selectedIds.length} {' '}{t('app.of_8bf885')}{' '}{pending.length} {' '}{t('app.selected_total_837ae8')}{' '}
+              <strong className="tabular-nums"><bdi dir="ltr">{formatMoney(total)}</bdi></strong>
             </p>
           </fieldset>
         )}
 
-        <Field label="Method">
+        <Field label={t('app.method_4c3880')}>
           <Select value={method} onChange={(e) => setMethod(e.target.value)}>
             {METHODS.map((m) => (
               <option key={m.value} value={m.value}>
-                {m.label}
+                {enumText(t, m.value)}
               </option>
             ))}
           </Select>
@@ -200,29 +202,29 @@ export default function PayoutsPage() {
 
       <FormDialog
         open={confirmOpen}
-        title="Check before paying out"
-        description="These commissions are marked paid as soon as you save, and the coach gets notified."
-        submitLabel="Save payout"
-        pendingLabel="Saving…"
+        title={t('app.check_before_paying_out_2cfb14')}
+        description={t('app.these_commissions_are_marked_paid_5c7156')}
+        submitLabel={t('app.save_payout_31b320')}
+        pendingLabel={t('app.saving_eedf6b')}
         onClose={closeConfirm}
         onSubmit={save}
       >
         <div className="grid gap-2 rounded-lg bg-background p-4 text-sm">
           <div className="flex items-baseline justify-between gap-4">
-            <span className="text-muted">Coach</span>
+            <span className="text-muted">{t('app.coach_a8cbab')}</span>
             <span className="font-semibold">{trainer?.user.name}</span>
           </div>
           <div className="flex items-baseline justify-between gap-4">
-            <span className="text-muted">Commissions</span>
+            <span className="text-muted">{t('app.commissions_62cc48')}</span>
             <span className="font-semibold">{selectedIds.length}</span>
           </div>
           <div className="flex items-baseline justify-between gap-4">
-            <span className="text-muted">Method</span>
-            <span className="font-semibold">{methodLabel(method)}</span>
+            <span className="text-muted">{t('app.method_4c3880')}</span>
+            <span className="font-semibold">{methodLabel(method, t)}</span>
           </div>
           <div className="flex items-baseline justify-between gap-4">
-            <span className="text-muted">Total</span>
-            <span className="text-base font-extrabold tabular-nums">{formatMoney(total)}</span>
+            <span className="text-muted">{t('app.total_96b014')}</span>
+            <span className="text-base font-extrabold tabular-nums"><bdi dir="ltr">{formatMoney(total)}</bdi></span>
           </div>
         </div>
       </FormDialog>

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { LanguageToggle, useLocale } from '@/lib/i18n';
 import { formatDateTime } from '@/lib/format';
 import { ThemeToggle } from './theme-toggle';
+import { enumText } from './display';
 import { LoadingState } from './states';
 
 export type MenuItem = { href: string; label: string; labelKey?: string };
@@ -64,7 +65,7 @@ function NotificationBell() {
         onClick={() => { setOpen(!open); if (!open) void load(); }}
         className="relative grid min-h-11 min-w-11 place-items-center rounded-lg hover:bg-surface">
         <Bell size={20} aria-hidden />
-        {unread > 0 && <span className="absolute end-0 top-0 grid size-5 place-items-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">{unread}</span>}
+        {unread > 0 && <span className="absolute end-0 top-0 grid size-5 place-items-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"><bdi dir="ltr">{unread}</bdi></span>}
       </button>
       {open && (
         <div className="absolute end-0 top-full z-30 mt-2 w-[min(22rem,90vw)] rounded-2xl border border-border bg-surface shadow-xl" role="region" aria-label={t('common.notifications')}>
@@ -83,7 +84,7 @@ function NotificationBell() {
                     className={cn('block w-full border-b border-border px-4 py-3 text-start last:border-0 hover:bg-background', !read && 'bg-primary/5')}>
                     <span className={cn('block text-sm', !read && 'font-bold')}>{n.title ?? n.message ?? n.body ?? ''}</span>
                     {n.title && (n.message ?? n.body) && <span className="block text-sm text-muted">{n.message ?? n.body}</span>}
-                    <span className="mt-1 block text-xs text-muted">{formatDateTime(n.createdAt)}</span>
+                    <span className="mt-1 block text-xs text-muted"><bdi dir="ltr">{formatDateTime(n.createdAt)}</bdi></span>
                   </button>
                 );
               })}
@@ -121,7 +122,7 @@ export function DashboardShell({ role, menu, children }: { role: CurrentUser['ro
         <div className="absolute inset-0 bg-gradient-to-t from-[#171a21] to-transparent" aria-hidden />
       <Link href="/" className="relative flex min-h-11 items-center gap-2 px-5 pb-8 pt-6 font-extrabold tracking-wide">
         <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Dumbbell size={20} aria-hidden /></span>
-        IRON HOUSE
+        <bdi dir="ltr">IRON HOUSE</bdi>
       </Link>
       </div>
       <nav className="grid gap-1 px-3" aria-label={t('common.dashboard')}>
@@ -136,7 +137,7 @@ export function DashboardShell({ role, menu, children }: { role: CurrentUser['ro
       </nav>
       <div className="mt-auto border-t border-white/10 p-4 text-sm">
         <p className="font-bold">{user.name}</p>
-        <p className="text-white/60">{user.role}</p>
+        <p className="text-white/60">{enumText(t, user.role)}</p>
         <button onClick={logout} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-white/80 hover:text-white">
           <LogOut size={16} aria-hidden /> {t('common.signOut')}
         </button>

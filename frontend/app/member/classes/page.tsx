@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { useLocale } from '@/lib/i18n';
+import { dataName, errorText } from '@/components/display';
 
 function myStatus(c: any): string | null {
   return c.myBookingStatus ?? c.bookingStatus ?? c.myStatus
@@ -17,7 +18,7 @@ function myStatus(c: any): string | null {
 }
 
 export default function MemberClassesPage() {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const classes = useApi<{ data: any[] }>('/api/v1/member/classes');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -29,26 +30,26 @@ export default function MemberClassesPage() {
       const res = await api<any>(`/api/v1/member/classes/${c.id}/${action}`, { method: 'POST', body: '{}' });
       const status = res.data?.status ?? res.status;
       setNotice(action === 'cancel'
-        ? `Your spot in ${c.name} is cancelled.`
+        ? t('app.your_spot_in_is_cancelled_8b38e2', { v0: dataName(t, c.name) })
         : status === 'WAITLISTED'
-          ? `${c.name} is full, so you're on the waitlist. We'll let you know if a spot opens.`
-          : `You're booked into ${c.name}. See you there.`);
+          ? t('app.is_full_so_you_re_474e0d', { v0: dataName(t, c.name) })
+          : t('app.you_re_booked_into_see_380193', { v0: dataName(t, c.name) }));
       await classes.reload();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Something went wrong.'); }
+    } catch (err) { setError(err instanceof Error ? err.message : t('app.something_went_wrong_7c7efe')); }
     finally { setBusyId(''); }
   }
 
   return (
     <section>
       <div className="mb-5">
-        <h1 className="text-2xl font-extrabold">Group classes</h1>
-        <p className="text-muted">Book your spot ahead — classes fill up fast in the evening.</p>
+        <h1 className="text-2xl font-extrabold">{t('app.group_classes_10b892')}</h1>
+        <p className="text-muted">{t('app.book_your_spot_ahead_classes_15cb39')}</p>
       </div>
       <Notice>{notice}</Notice>
-      {error && <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">{error}</p>}
+      {error && <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">{errorText(t, locale, error)}</p>}
       {classes.loading ? <LoadingState />
         : classes.error ? <ErrorState message={classes.error} onRetry={classes.reload} />
-        : !classes.data?.data.length ? <EmptyState text="No classes on the schedule yet. Check back soon." />
+        : !classes.data?.data.length ? <EmptyState text={t('app.no_classes_on_the_schedule_51a091')} />
         : (
           <div className="grid gap-4 sm:grid-cols-2">
             {classes.data.data.map((c) => {
@@ -59,22 +60,22 @@ export default function MemberClassesPage() {
                 <Card key={c.id} className="grid gap-2 p-5">
                   <div className="flex items-start gap-3">
                     <div>
-                      <h2 className="font-bold">{c.name}</h2>
-                      {classTrainerName(c) && <p className="text-sm text-muted">with {classTrainerName(c)}</p>}
+                      <h2 className="font-bold">{dataName(t, c.name)}</h2>
+                      {classTrainerName(c) && <p className="text-sm text-muted">{t('app.with_23a58b')}{' '}{classTrainerName(c)}</p>}
                     </div>
                     {status && <span className="ms-auto"><StatusBadge status={status} /></span>}
                   </div>
                   <p className="text-sm font-semibold">{classWhen(c, locale)}</p>
-                  {c.capacity != null && <p className="text-sm text-muted">{booked ?? 0} of {c.capacity} spots taken{full ? ' — full' : ''}</p>}
+                  {c.capacity != null && <p className="text-sm text-muted">{booked ?? 0} {' '}{t('app.of_8bf885')}{' '}{c.capacity} {' '}{t('app.spots_taken_55c5f8')}{full ? ` ${t('app.full_9af66d')}` : ''}</p>}
                   {c.description && <p className="text-sm text-muted">{c.description}</p>}
                   <RowActions>
                     {status ? (
                       <SmallButton variant="destructive" disabled={busyId === c.id} onClick={() => void act(c, 'cancel')}>
-                        {busyId === c.id ? 'Cancelling…' : status === 'WAITLISTED' ? 'Leave waitlist' : 'Cancel booking'}
+                        {busyId === c.id ? t('app.cancelling_9bdc91') : status === 'WAITLISTED' ? t('app.leave_waitlist_b3f859') : t('app.cancel_booking_74436a')}
                       </SmallButton>
                     ) : (
                       <SmallButton variant="primary" disabled={busyId === c.id} onClick={() => void act(c, 'book')}>
-                        {busyId === c.id ? 'Booking…' : full ? 'Join waitlist' : 'Book my spot'}
+                        {busyId === c.id ? t('app.booking_c17cc5') : full ? t('app.join_waitlist_9b5fb8') : t('app.book_my_spot_8b0781')}
                       </SmallButton>
                     )}
                   </RowActions>

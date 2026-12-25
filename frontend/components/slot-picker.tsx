@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 import { Input, Label } from './ui/input';
 import { cn } from '@/lib/utils';
+import { useLocale } from '@/lib/i18n';
 
 function todayPlus(days: number) {
   const d = new Date(); d.setDate(d.getDate() + days);
@@ -16,6 +17,7 @@ function todayPlus(days: number) {
 export function SlotPicker({ trainerId, value, onChange }: {
   trainerId: string; value: string; onChange: (startAt: string) => void;
 }) {
+  const { t } = useLocale();
   const [date, setDate] = useState(todayPlus(1));
   const [slots, setSlots] = useState<any[]>([]);
   const [state, setState] = useState<'loading' | 'idle' | 'error'>('loading');
@@ -33,15 +35,15 @@ export function SlotPicker({ trainerId, value, onChange }: {
   return (
     <div className="grid gap-3">
       <div>
-        <Label htmlFor="slot-date">Day</Label>
+        <Label htmlFor="slot-date">{t('app.day_03727a')}</Label>
         <Input id="slot-date" type="date" min={todayPlus(0)} value={date}
           onChange={(e) => { setDate(e.target.value); onChange(''); }} />
       </div>
-      {state === 'loading' ? <p className="text-sm text-muted" aria-busy="true">Checking your coach's available times…</p>
-        : state === 'error' ? <p role="alert" className="text-sm font-semibold text-danger-text">Couldn't load available times. Try another day.</p>
-        : slots.length === 0 ? <p className="text-sm text-muted">No free times that day. Try the next one.</p>
+      {state === 'loading' ? <p className="text-sm text-muted" aria-busy="true">{t('app.checking_your_coach_s_available_581e47')}</p>
+        : state === 'error' ? <p role="alert" className="text-sm font-semibold text-danger-text">{t('app.couldn_t_load_available_times_4eb976')}</p>
+        : slots.length === 0 ? <p className="text-sm text-muted">{t('app.no_free_times_that_day_c58efc')}</p>
         : (
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Available times">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('app.available_times_05dd00')}>
             {slots.map((slot, i) => {
               const startAt = typeof slot === 'string' ? slot : slot.startAt ?? slot.start ?? slot.time;
               const available = typeof slot === 'string' ? true : slot.available !== false && slot.isAvailable !== false && !slot.booked;
@@ -51,7 +53,7 @@ export function SlotPicker({ trainerId, value, onChange }: {
                   onClick={() => onChange(startAt)}
                   className={cn('min-h-11 rounded-lg border px-4 font-semibold tabular-nums disabled:cursor-not-allowed disabled:opacity-40',
                     selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-surface hover:border-primary')}>
-                  {formatTime(startAt)}
+                  {<bdi dir="ltr">{formatTime(startAt)}</bdi>}
                 </button>
               );
             })}

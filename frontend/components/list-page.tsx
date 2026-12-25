@@ -65,7 +65,7 @@ export function ListPage<T extends { id: string }>({
           </>
         )}
       {onPageChange && pages !== undefined && pages > 1 && (
-        <nav className="mt-4 flex items-center justify-center gap-3" aria-label="Pagination">
+        <nav className="mt-4 flex items-center justify-center gap-3" aria-label={t('app.pagination_cbb815')}>
           <Button variant="outline" disabled={current <= 1 || loading} onClick={() => onPageChange(current - 1)}>{t('common.previous')}</Button>
           <span className="text-sm font-semibold tabular-nums">{t('common.page', { page: current, pages })}</span>
           <Button variant="outline" disabled={current >= pages || loading} onClick={() => onPageChange(current + 1)}>{t('common.next')}</Button>
@@ -79,7 +79,7 @@ export function KpiCard({ label, value }: { label: string; value: ReactNode }) {
   return (
     <Card>
       <p className="text-sm font-semibold text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-extrabold tabular-nums">{value}</p>
+      <p className="mt-1 text-3xl font-extrabold tabular-nums"><bdi>{value}</bdi></p>
     </Card>
   );
 }

@@ -7,11 +7,15 @@ import { Input, Label } from '@/components/ui/input';
 import { ErrorState, LoadingState } from '@/components/states';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
+import { WEEKDAYS_AR, WEEKDAYS_EN } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import { errorText } from '@/components/display';
 
 type Window = { weekday: number; startTime: string; endTime: string };
-const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function AvailabilityPage() {
+  const { locale, t } = useLocale();
+  const days = locale === 'ar' ? WEEKDAYS_AR : WEEKDAYS_EN;
   const { data, error, loading, reload } = useApi<{ data: Window[] }>('/api/v1/trainer/availability');
   const [windows, setWindows] = useState<Window[]>([]);
   const [message, setMessage] = useState('');
@@ -30,15 +34,15 @@ export default function AvailabilityPage() {
         method: 'PUT',
         body: JSON.stringify({ windows }),
       });
-      setMessage('Availability saved.');
+      setMessage(t('app.availability_saved_ae413c'));
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Save failed');
+      setMessage(err instanceof Error ? err.message : t('app.save_failed_e32a4e'));
     }
   }
 
   return (
     <section className="max-w-2xl">
-      <h1 className="mb-5 text-2xl font-extrabold">My availability</h1>
+      <h1 className="mb-5 text-2xl font-extrabold">{t('app.my_availability_2bc37a')}</h1>
       <Card>
         <form onSubmit={onSubmit} className="grid gap-4">
           {days.map((day, weekday) => {
@@ -48,7 +52,7 @@ export default function AvailabilityPage() {
                 <span className="font-semibold">{day}</span>
                 <Input
                   type="time"
-                  aria-label={`${day} start`}
+                  aria-label={t('app.start_a3f1fa', { v0: day })}
                   value={win?.startTime || ''}
                   onChange={(e) =>
                     setWindows((prev) => [
@@ -59,7 +63,7 @@ export default function AvailabilityPage() {
                 />
                 <Input
                   type="time"
-                  aria-label={`${day} end`}
+                  aria-label={t('app.end_6dd0cf', { v0: day })}
                   value={win?.endTime || ''}
                   onChange={(e) =>
                     setWindows((prev) => [
@@ -71,9 +75,9 @@ export default function AvailabilityPage() {
               </div>
             );
           })}
-          <p className="text-sm text-muted">Leave a day empty to mark it off. Times are Africa/Cairo.</p>
-          {message && <p className="text-sm font-semibold">{message}</p>}
-          <Button type="submit">Save availability</Button>
+          <p className="text-sm text-muted">{t('app.leave_a_day_empty_to_9294c2')}</p>
+          {message && <p className="text-sm font-semibold">{errorText(t, locale, message)}</p>}
+          <Button type="submit">{t('app.save_availability_d86b5b')}</Button>
         </form>
       </Card>
     </section>

@@ -24,13 +24,13 @@ export function PublicNav({ overlay = false }: { overlay?: boolean }) {
     <header className={overlay ? "absolute inset-x-0 top-0 z-30 text-white" : "sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur"}>
       <nav className={overlay ? "flex items-center gap-2 px-5 py-5 sm:gap-4 lg:px-14 lg:py-6" : "mx-auto flex max-w-6xl items-center gap-2 px-4 py-2 sm:gap-4"} aria-label="Main">
         {overlay ? (
-          <Link href="/" className="flex min-h-11 items-center text-[23px] font-black tracking-[2px]">IRON<span className="text-[#ff6b1a]">HOUSE</span></Link>
+          <Link href="/" dir="ltr" className="flex min-h-11 items-center text-[23px] font-black tracking-[2px]">IRON<span className="text-[#ff6b1a]">HOUSE</span></Link>
         ) : (
           <Link href="/" className="flex min-h-11 items-center gap-2 font-extrabold tracking-wide">
             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
               <Dumbbell size={20} aria-hidden />
             </span>
-            {t('brand.name')}
+            <bdi dir="ltr">{t('brand.name')}</bdi>
           </Link>
         )}
         <div className={overlay ? "ms-auto hidden items-center gap-[34px] text-[15px] font-bold md:flex" : "ms-auto hidden items-center gap-1 text-sm font-semibold md:flex"}>
@@ -79,10 +79,10 @@ export function PublicFooter() {
 
       <div className="relative mx-auto grid max-w-[1400px] gap-10 px-5 pb-12 pt-14 sm:grid-cols-2 sm:px-8 lg:grid-cols-[1.4fr_.8fr_1fr_1fr] lg:px-14">
         <div>
-          <Link href="/" className="inline-flex min-h-11 items-center text-[26px] font-black tracking-[2px]">
+          <Link href="/" dir="ltr" className="inline-flex min-h-11 items-center text-[26px] font-black tracking-[2px]">
             IRON<span className="text-[#ff6b1a]">HOUSE</span>
           </Link>
-          <p className="mt-1 text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a]">{t('brand.tagline')}</p>
+          <p className="mt-1 text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a] rtl:tracking-normal">{t('brand.tagline')}</p>
           <p className="mt-4 max-w-sm leading-relaxed text-slate-400">{t('footer.blurb')}</p>
           <Link href="/signup" className="btn-skew mt-6 inline-flex min-h-[52px] items-center bg-[#ff6b1a] px-[30px] font-black tracking-wide text-[#16100b]">
             {t('nav.join')}
@@ -137,13 +137,13 @@ export function PublicFooter() {
         </div>
       </div>
 
-      <div aria-hidden className="cond relative select-none overflow-hidden text-center text-[15vw] font-black uppercase leading-[.78] tracking-tight text-white/[.06] lg:text-[190px]">
+      <div aria-hidden dir="ltr" className="cond relative select-none overflow-hidden text-center text-[15vw] font-black uppercase leading-[.78] tracking-tight text-white/[.06] lg:text-[190px]">
         Iron House
       </div>
 
       <div className="relative border-t border-white/10">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3 text-sm text-slate-400 sm:px-8 lg:px-14">
-          <p>© {year} IRON HOUSE — {t('footer.rights')}</p>
+          <p><bdi dir="ltr">© {year} IRON HOUSE</bdi> — {t('footer.rights')}</p>
           <span className="ms-auto flex gap-5">
             <Link href="/privacy" className="inline-flex min-h-11 items-center font-semibold transition-colors hover:text-[#ffb27a]">{t('footer.privacy')}</Link>
             <Link href="/terms" className="inline-flex min-h-11 items-center font-semibold transition-colors hover:text-[#ffb27a]">{t('footer.terms')}</Link>

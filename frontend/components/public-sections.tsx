@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from 'next/link';
 import { useApi } from '@/lib/use-api';
-import { formatDate, formatMoney, formatTime, WEEKDAYS_AR, WEEKDAYS_EN } from '@/lib/format';
+import { formatDate, formatMoney, formatNumber, formatTime, formatTimeRange, isolateLtr, WEEKDAYS_AR, WEEKDAYS_EN } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
 import { Card } from './ui/card';
 import { Reveal } from './showcase';
@@ -20,12 +20,13 @@ export function classWhen(c: any, locale: string): string {
   const days = locale === 'ar' ? WEEKDAYS_AR : WEEKDAYS_EN;
   const weekday = c.weekday ?? c.dayOfWeek;
   const sAt = c.startsAt ?? c.startAt; const eAt = c.endsAt ?? c.endAt;
-  const start = sAt ? `${formatDate(sAt)} · ${formatTime(sAt)}` : null;
-  if (start) return eAt ? `${start} – ${formatTime(eAt)}` : start;
+  if (sAt) {
+    const range = eAt ? formatTimeRange(sAt, eAt) : formatTime(sAt);
+    return isolateLtr(`${formatDate(sAt)} · ${range}`);
+  }
   const day = typeof weekday === 'number' ? days[weekday] : weekday;
-  const time = c.startTime ? formatTime(c.startTime) : '';
-  const end = c.endTime ? ` – ${formatTime(c.endTime)}` : '';
-  return [day, time && `${time}${end}`].filter(Boolean).join(' · ') || '—';
+  const time = c.startTime ? formatTimeRange(c.startTime, c.endTime) : '';
+  return [day, time].filter(Boolean).join(' · ') || '—';
 }
 export function classTrainerName(c: any): string {
   return c.trainer?.user?.name ?? c.trainer?.name ?? c.trainerName ?? '';
@@ -43,18 +44,18 @@ export function PlansSection() {
       {data.data.map((plan, i) => (
         <Reveal key={plan.id} delay={i * 90} className="h-full">
         <Card className={`lift relative flex h-full flex-col overflow-hidden text-center ${plan.id === bestId ? 'border-primary ring-2 ring-primary/60' : ''}`}>
-          {plan.id === bestId && <span className="absolute end-0 top-0 rounded-es-xl bg-primary px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-primary-foreground">{t('home.bestValue')}</span>}
-          <h3 className="font-bold">{plan.name}</h3>
+          {plan.id === bestId && <span className="absolute end-0 top-0 rounded-es-xl bg-primary px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-primary-foreground rtl:tracking-normal">{t('home.bestValue')}</span>}
+          <h3 className="font-bold"><bdi>{plan.name}</bdi></h3>
           {plan.isFamily && (
             <p className="mt-1 text-sm font-semibold text-primary-text">
-              {t('common.familyPlan')}{plan.maxFamilyMembers ? ` · ${t('common.upToMembers', { count: plan.maxFamilyMembers })}` : ''}
+              {t('common.familyPlan')}{plan.maxFamilyMembers ? ` · ${t('common.upToMembers', { count: formatNumber(plan.maxFamilyMembers) })}` : ''}
             </p>
           )}
           <p className="my-3 text-4xl font-extrabold tabular-nums">{formatMoney(plan.price)}</p>
-          <p className="text-muted">{plan.durationDays} {t('common.days')}</p>
+          <p className="text-muted">{formatNumber(plan.durationDays)} {t('common.days')}</p>
           {plan.description && <p className="mt-2 text-sm text-muted">{plan.description}</p>}
           <div className="mt-auto pt-5">
-            <Link href={`/signup?planId=${plan.id}`} className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-5 font-extrabold uppercase tracking-wide text-primary-foreground">{t('common.joinNow')}</Link>
+            <Link href={`/signup?planId=${plan.id}`} className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-5 font-extrabold uppercase tracking-wide text-primary-foreground rtl:tracking-normal">{t('common.joinNow')}</Link>
           </div>
         </Card>
         </Reveal>
@@ -74,10 +75,10 @@ export function PtPackagesSection({ dark = false }: { dark?: boolean }) {
       {data.data.map((pkg, i) => (
         <Reveal key={pkg.id} delay={i * 90} className="h-full">
         <Card className={`lift h-full text-center ${dark ? 'glass-card border-white/15 bg-transparent text-white' : ''}`}>
-          <h3 className="font-bold">{pkg.name}</h3>
-          <p className="my-3 text-4xl font-extrabold tabular-nums">{pkg.sessionCount}</p>
-          <p className={dark ? 'text-white/75' : 'text-muted'}>{t('common.sessions')} · {pkg.validityDays} {t('common.days')}</p>
-          {Number(pkg.discountPercent) > 0 && <p className={`mt-2 font-semibold ${dark ? 'text-orange-300' : 'text-success-text'}`}>-{Number(pkg.discountPercent)}%</p>}
+          <h3 className="font-bold"><bdi>{pkg.name}</bdi></h3>
+          <p className="my-3 text-4xl font-extrabold tabular-nums">{formatNumber(pkg.sessionCount)}</p>
+          <p className={dark ? 'text-white/75' : 'text-muted'}>{t('common.sessions')} · {formatNumber(pkg.validityDays)} {t('common.days')}</p>
+          {Number(pkg.discountPercent) > 0 && <p className={`mt-2 font-semibold ${dark ? 'text-orange-300' : 'text-success-text'}`}>{isolateLtr(`-${Number(pkg.discountPercent)}%`)}</p>}
         </Card>
         </Reveal>
       ))}
@@ -104,18 +105,18 @@ export function TrainersSection() {
               {t('home.from')} {formatMoney(trainer.sessionPrice)} {t('common.perSession')}
             </span>
             <div className="absolute inset-x-0 bottom-0 p-5">
-              <p className="text-xs font-black uppercase tracking-[2px] text-[#ffb27a]">
-                {trainer.specialization} · {trainer.experienceYears} {t('common.yearsExperience')}
+              <p className="text-xs font-black uppercase tracking-[2px] text-[#ffb27a] rtl:tracking-normal">
+                <bdi>{trainer.specialization}</bdi> · {formatNumber(trainer.experienceYears)} {t('common.yearsExperience')}
               </p>
-              <h3 className="cond mt-1 text-[32px] font-black uppercase leading-none">{trainer.user.name}</h3>
+              <h3 className="cond mt-1 text-[32px] font-black uppercase leading-none"><bdi>{trainer.user.name}</bdi></h3>
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-white/85">
-                <span>{trainer.bio?.replace(`${trainer.user.name} — `, '').replace(' coach at IRON HOUSE.', '')}</span>
+                <bdi>{trainer.bio?.replace(`${trainer.user.name} — `, '').replace(' coach at IRON HOUSE.', '')}</bdi>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${trainer.acceptingClients ? 'bg-green-900 text-green-300' : 'bg-red-900 text-red-300'}`}>
                   {trainer.acceptingClients ? t('common.accepting') : t('common.fullyBooked')}
                 </span>
               </p>
               <Link href={`/trainers/${trainer.userId}`} className="btn-skew mt-4 inline-flex min-h-11 items-center bg-white px-5 font-black text-[#16100b]">
-                {t('home.trainWith')} {trainer.user.name.split(' ')[0]}
+                {t('home.trainWith')} <bdi>{trainer.user.name.split(' ')[0]}</bdi>
               </Link>
             </div>
           </article>
@@ -133,7 +134,7 @@ export function ClassesSection() {
   if (!data?.data.length) return <EmptyState text={t('common.empty')} />;
   return (
     <div className="border border-white/10 bg-[#12161d] text-white">
-      <h3 className="cond px-5 pb-2 pt-5 text-xl font-black uppercase tracking-wide sm:px-7">{t('home.todaysClasses')}</h3>
+      <h3 className="cond px-5 pb-2 pt-5 text-xl font-black uppercase tracking-wide rtl:tracking-normal sm:px-7">{t('home.todaysClasses')}</h3>
       <ul>
         {data.data.map((c) => {
           const booked = c.bookedCount ?? c.enrolledCount ?? 0;
@@ -142,11 +143,11 @@ export function ClassesSection() {
           return (
             <li key={c.id} className="grid items-center gap-3 border-t border-white/10 px-5 py-4 sm:grid-cols-[130px_1fr_auto] sm:px-7 lg:grid-cols-[150px_1.4fr_1fr_220px_auto]">
               <span className="font-extrabold tabular-nums" dir="auto">{classWhen(c, locale)}</span>
-              <span className="text-[17px]"><strong>{c.name}</strong>
-                {classTrainerName(c) && <span className="text-slate-400"> {t('home.with')} {classTrainerName(c).split(' ')[0]}</span>}
+              <span className="text-[17px]"><strong><bdi>{c.name}</bdi></strong>
+                {classTrainerName(c) && <span className="text-slate-400"> {t('home.with')} <bdi>{classTrainerName(c).split(' ')[0]}</bdi></span>}
               </span>
               <span className="text-sm text-slate-400 tabular-nums">
-                {booked} / {c.capacity} {t('home.booked')}{c.waitlistCount ? ` · waitlist ${c.waitlistCount}` : ''}
+                {isolateLtr(`${booked} / ${c.capacity}`)} {t('home.booked')}{c.waitlistCount ? ` · waitlist ${formatNumber(c.waitlistCount)}` : ''}
               </span>
               <span className="hidden h-2 overflow-hidden rounded-full bg-white/15 lg:block" role="img" aria-label={`${booked} / ${c.capacity}`}>
                 <span className={`capacity-bar block h-full rounded-full ${full ? 'bg-red-500' : 'bg-[#ff6b1a]'}`} style={{ width: `${pct}%` }} />

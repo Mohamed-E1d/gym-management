@@ -11,8 +11,11 @@ import { api, startCheckout } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatMoney } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import { isolate, dataName } from '@/components/display';
 
 export default function MembershipPage() {
+  const { t } = useLocale();
   const router = useRouter();
   const [payingId, setPayingId] = useState('');
   const memberships = useApi<{ data: any[] }>('/api/v1/member/membership');
@@ -39,40 +42,40 @@ export default function MembershipPage() {
   }
 
   async function submit() {
-    if (!planId) throw new Error('Pick a plan first.');
+    if (!planId) throw new Error(t('app.pick_a_plan_first_d0e842'));
     const res = await api<any>('/api/v1/member/membership/request', {
       method: 'POST',
       body: JSON.stringify({ planId }),
     });
     const membershipId = res.data?.id ?? res.id;
     if (membershipId) { router.push(await startCheckout({ membershipId })); return; }
-    setNotice('Plan requested. You can pay for it from here once it shows as waiting for payment.');
+    setNotice(t('app.plan_requested_you_can_pay_816cb6'));
     await memberships.reload();
   }
 
   const columns = [
-    { label: 'Plan', render: (r: any) => r.plan.name },
-    { label: 'Start', render: (r: any) => formatDate(r.startDate) },
-    { label: 'End', render: (r: any) => formatDate(r.endDate) },
-    { label: 'Price', render: (r: any) => formatMoney(r.priceSnapshot) },
-    { label: 'Installments', render: (r: any) => r.installmentCount > 1 ? `${r.installmentCount} × ${formatMoney(r.installmentAmount)}` : 'Paid in full' },
-    { label: 'Status', render: (r: any) => <StatusBadge status={r.status} /> },
+    { label: t('app.plan_0b6cbd'), render: (r: any) => dataName(t, r.plan.name) },
+    { label: t('app.start_a6122a'), render: (r: any) => <bdi dir="ltr">{formatDate(r.startDate)}</bdi> },
+    { label: t('app.end_87557f'), render: (r: any) => <bdi dir="ltr">{formatDate(r.endDate)}</bdi> },
+    { label: t('app.price_360114'), render: (r: any) => <bdi dir="ltr">{formatMoney(r.priceSnapshot)}</bdi> },
+    { label: t('app.installments_ba5376'), render: (r: any) => r.installmentCount > 1 ? <bdi dir="ltr">{`${r.installmentCount} × ${formatMoney(r.installmentAmount)}`}</bdi> : t('app.paid_in_full_e56235') },
+    { label: t('app.status_ec53a8'), render: (r: any) => <StatusBadge status={r.status} /> },
   ];
 
   return (
     <section>
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold">My membership</h1>
+          <h1 className="text-2xl font-extrabold">{t('app.my_membership_c744ae')}</h1>
           <p className="text-muted">
             {active
-              ? active.status === 'FROZEN' ? `Your membership is frozen — the end date moves by the frozen days.` : `You're covered until ${formatDate(active.endDate)}.`
-              : 'No active membership right now.'}
+              ? active.status === 'FROZEN' ? t('app.your_membership_is_frozen_the_9029cd') : t('app.you_re_covered_until_e7b636', { v0: formatDate(active.endDate) })
+              : t('app.no_active_membership_right_now_6a60fa')}
           </p>
         </div>
         <div className="ms-auto">
           <Button onClick={openRequest} disabled={planOptions.length === 0}>
-            {active ? 'Renew membership' : 'Request a plan'}
+            {active ? t('app.renew_membership_02cbf2') : t('app.request_a_plan_5fc75c')}
           </Button>
         </div>
       </div>
@@ -81,17 +84,17 @@ export default function MembershipPage() {
 
       {pending && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-warning/10 px-3 py-2 text-sm font-semibold text-warning-text">
-          <span>Your {pending.plan.name} ({formatMoney(pending.priceSnapshot)}) is waiting for payment.</span>
+          <span>{t('app.your_4ff70f')}{' '}{dataName(t, pending.plan.name)} ({<bdi dir="ltr">{formatMoney(pending.priceSnapshot)}</bdi>}{t('app.is_waiting_for_payment_6f4baf')}</span>
           <Button className="ms-auto" disabled={payingId === pending.id} onClick={async () => {
             setPayingId(pending.id);
             try { router.push(await startCheckout({ membershipId: pending.id })); }
-            catch (err) { setNotice(err instanceof Error ? err.message : 'Could not start the payment.'); setPayingId(''); }
-          }}>{payingId === pending.id ? 'Opening payment…' : 'Pay online'}</Button>
+            catch (err) { setNotice(err instanceof Error ? err.message : t('app.could_not_start_the_payment_3ade5b')); setPayingId(''); }
+          }}>{payingId === pending.id ? t('app.opening_payment_6e8ed8') : t('app.pay_online_675039')}</Button>
         </div>
       )}
 
       {rows.length === 0 ? (
-        <EmptyState text="You haven't had a membership yet. Request a plan to get started." />
+        <EmptyState text={t('app.you_haven_t_had_a_fc2b79')} />
       ) : (
         <>
           <div className="hidden overflow-x-auto rounded-2xl border border-border bg-surface md:block">
@@ -135,33 +138,31 @@ export default function MembershipPage() {
 
       <FormDialog
         open={open}
-        title={active ? 'Renew your membership' : 'Request a plan'}
+        title={active ? t('app.renew_your_membership_44e36b') : t('app.request_a_plan_5fc75c')}
         description={
           active
-            ? 'The new period starts after your current one ends, so you don’t lose any days.'
-            : 'Pick a plan and we’ll hold the request for you.'
+            ? t('app.the_new_period_starts_after_e40401')
+            : t('app.pick_a_plan_and_we_7ea84a')
         }
-        submitLabel={active ? 'Renew and pay online' : 'Continue to payment'}
-        pendingLabel="Opening payment…"
+        submitLabel={active ? t('app.renew_and_pay_online_d77595') : t('app.continue_to_payment_610f30')}
+        pendingLabel={t('app.opening_payment_6e8ed8')}
         onClose={() => setOpen(false)}
         onSubmit={submit}
       >
-        <Field label="Plan">
+        <Field label={t('app.plan_0b6cbd')}>
           <Select value={planId} onChange={(e) => setPlanId(e.target.value)} required>
-            <option value="">Choose a plan</option>
+            <option value="">{t('app.choose_a_plan_c9504e')}</option>
             {planOptions.map((plan) => (
               <option key={plan.id} value={plan.id}>
-                {plan.name} — {plan.durationDays} days — {formatMoney(plan.price)}
+                {dataName(t, plan.name)} — {plan.durationDays} {' '}{t('app.days_259ac4')}{' '}{isolate(formatMoney(plan.price))}
               </option>
             ))}
           </Select>
         </Field>
         {chosen && (
           <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">
-            {chosen.name} for {chosen.durationDays} days comes to{' '}
-            <strong className="text-foreground">{formatMoney(chosen.price)}</strong>. Next step is
-            the payment screen; your membership activates as soon as it goes through.
-          </p>
+            {dataName(t, chosen.name)} {' '}{t('app.for_d55669')}{' '}{chosen.durationDays} {' '}{t('app.days_comes_to_6a6b78')}{' '}
+            <strong className="text-foreground"><bdi dir="ltr">{formatMoney(chosen.price)}</bdi></strong>{t('app.next_step_is_the_payment_349daa')}</p>
         )}
       </FormDialog>
     </section>

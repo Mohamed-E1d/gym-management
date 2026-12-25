@@ -3,28 +3,46 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ListPage } from '@/components/list-page';
 import { formatDateTime } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import { enumText, isolate, type Translate } from '@/components/display';
 
-function detailsText(r: any): string {
+function enumKey(value: unknown): string {
+  return String(value ?? '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toUpperCase();
+}
+
+function detailsText(r: any, t: Translate): string {
   const d = r.details ?? r.metadata ?? r.changes ?? r.payload;
   if (!d) return '—';
   if (typeof d === 'string') return d;
   const entries = Object.entries(d).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object');
-  return entries.length ? entries.map(([k, v]) => `${k}: ${v}`).join(' · ') : JSON.stringify(d);
+  if (!entries.length) return '—';
+  return entries
+    .map(([k, v]) => {
+      const label = enumText(t, enumKey(k));
+      const value =
+        typeof v === 'string' && /^[A-Z][A-Z_]*$/.test(v) ? enumText(t, v) : isolate(String(v));
+      return `${label}: ${value}`;
+    })
+    .join(' · ');
 }
 
 export default function Page() {
+  const { t } = useLocale();
   return (
     <ListPage<any>
-      title="Audit logs"
-      description="Who did what, and when — payments, refunds, suspensions and other sensitive actions."
+      title={t('app.audit_logs_85400d')}
+      description={t('app.who_did_what_and_when_75505f')}
       endpoint="/api/v1/admin/audit-logs?pageSize=50"
-      emptyText="No sensitive actions recorded yet."
+      emptyText={t('app.no_sensitive_actions_recorded_yet_258e89')}
       columns={[
-        { label: 'When', render: (r: any) => formatDateTime(r.createdAt) },
-        { label: 'Actor', render: (r: any) => r.actor?.name ?? r.actorName ?? r.user?.name ?? 'System' },
-        { label: 'Action', render: (r: any) => <span className="font-semibold">{String(r.action ?? '').replaceAll('_', ' ')}</span> },
-        { label: 'Entity', render: (r: any) => `${r.entity ?? r.entityType ?? '—'}${r.entityId ? ` · ${String(r.entityId).slice(0, 8)}` : ''}` },
-        { label: 'Details', render: (r: any) => <span className="text-muted">{detailsText(r)}</span> },
+        { label: t('app.when_4e97ae'), render: (r: any) => <bdi dir="ltr">{formatDateTime(r.createdAt)}</bdi> },
+        { label: t('app.actor_1cc846'), render: (r: any) => r.actor?.name ?? r.actorName ?? r.user?.name ?? t('app.system_a45da9') },
+        { label: t('app.action_004bf6'), render: (r: any) => <span className="font-semibold">{enumText(t, enumKey(r.action))}</span> },
+        { label: t('app.entity_1a434b'), render: (r: any) => `${enumText(t, enumKey(r.entity ?? r.entityType))}${r.entityId ? ` · ${isolate(String(r.entityId).slice(0, 8))}` : ''}` },
+        { label: t('app.details_3ec365'), render: (r: any) => <span className="text-muted">{detailsText(r, t)}</span> },
       ]}
     />
   );

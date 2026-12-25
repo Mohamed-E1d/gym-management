@@ -6,6 +6,7 @@ import { GYM_WHATSAPP, PublicFooter, PublicNav } from '@/components/public-nav';
 import { ClassesSection, PtPackagesSection, TrainersSection } from '@/components/public-sections';
 import { HeroPlans, Marquee, NextClassCard, Reveal, WhyIronHouse } from '@/components/showcase';
 import { useLocale } from '@/lib/i18n';
+import { formatMoney } from '@/lib/format';
 
 /** الهوم على موكاب v2 حرفيًا: ناف شفاف فوق الصورة، عنوان ثلاثي،
  *  كارت لايف فوق يمين، شريط أسعار داخل الهيرو، وشريط برتقالي تحت. */
@@ -23,16 +24,16 @@ export default function HomePage() {
 
           <div className="relative px-5 pb-16 pt-28 sm:px-8 lg:min-h-[800px] lg:px-14 lg:pb-0 lg:pt-[118px]">
             <div className="fade-up max-w-[760px]">
-              <p className="text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a]">{t('home.heroKicker')}</p>
-              <h1 className="cond my-3.5 text-[52px] font-black uppercase leading-[.92] tracking-[-1px] sm:text-[64px] lg:text-[74px]">
+              <p className="hero-kicker text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a]">{t('home.heroKicker')}</p>
+              <h1 className="cond hero-title my-3.5 text-[52px] font-black uppercase leading-[.92] tracking-[-1px] sm:text-[64px] lg:text-[74px]">
                 {t('home.heroLine1')}<br />
                 <span className="text-stroke">{t('home.heroLine2')}</span><br />
                 <span className="text-[#ff6b1a]">{t('home.heroLine3')}</span>
               </h1>
               <p className="mb-7 max-w-[540px] text-[17.5px] leading-[1.55] text-slate-200">{t('home.heroText')}</p>
               <div className="flex flex-wrap items-center gap-3">
-                <Link href="/signup" className="btn-skew inline-flex min-h-[52px] items-center bg-[#ff6b1a] px-[30px] font-black tracking-wide text-[#16100b]">
-                  {t('home.startFor', { price: '500 EGP' })}
+                <Link href="/signup" className="btn-skew inline-flex min-h-[52px] items-center bg-[#ff6b1a] px-[30px] font-black tracking-wide text-[#16100b] rtl:tracking-normal">
+                  {t('home.startFor', { price: formatMoney(500) })}
                 </Link>
                 <Link href="#classes" className="btn-skew inline-flex min-h-[52px] items-center border-2 border-white/85 px-7 font-extrabold text-white">
                   {t('home.seeClasses')}

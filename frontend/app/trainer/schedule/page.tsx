@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
 
 type Action = 'complete' | 'no-show' | 'request-cancel';
 
@@ -17,32 +18,33 @@ const COPY: Record<
   { title: string; submit: string; pending: string; destructive: boolean; explain: string; done: string }
 > = {
   complete: {
-    title: 'Mark session as completed?',
-    submit: 'Complete session',
-    pending: 'Completing…',
+    title: 'app.mark_session_as_completed_ea01ff',
+    submit: 'app.complete_session_4d81ca',
+    pending: 'app.completing_340d23',
     destructive: false,
-    explain: 'This uses one session from the member’s package and adds your commission.',
-    done: 'Session completed. Your commission is on its way to your earnings.',
+    explain: 'app.this_uses_one_session_from_87c83e',
+    done: 'app.session_completed_your_commission_is_287af6',
   },
   'no-show': {
-    title: 'Mark as no-show?',
-    submit: 'Mark no-show',
-    pending: 'Saving…',
+    title: 'app.mark_as_no_show_2a75f3',
+    submit: 'app.mark_no_show_31a0cd',
+    pending: 'app.saving_eedf6b',
     destructive: true,
-    explain: 'The member didn’t show up, so the session still counts as used from their package.',
-    done: 'Marked as no-show. The session was deducted from the member’s package.',
+    explain: 'app.the_member_didn_t_show_0b111c',
+    done: 'app.marked_as_no_show_the_e132b6',
   },
   'request-cancel': {
-    title: 'Cancel this session?',
-    submit: 'Cancel session',
-    pending: 'Cancelling…',
+    title: 'app.cancel_this_session_0c9f9f',
+    submit: 'app.cancel_session_011899',
+    pending: 'app.cancelling_9bdc91',
     destructive: true,
-    explain: 'The session goes back to the member’s package — they don’t lose it when you cancel.',
-    done: 'Session cancelled and returned to the member’s package.',
+    explain: 'app.the_session_goes_back_to_ab21cf',
+    done: 'app.session_cancelled_and_returned_to_0548a5',
   },
 };
 
 export default function TrainerSchedulePage() {
+  const { t } = useLocale();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [range, setRange] = useState('');
@@ -67,12 +69,12 @@ export default function TrainerSchedulePage() {
   function applyRange() {
     setRangeError('');
     if (from && to && from > to) {
-      setRangeError('The start date is after the end date. Swap them and try again.');
+      setRangeError(t('app.the_start_date_is_after_de8504'));
       return;
     }
     const params = new URLSearchParams();
-    if (from) params.set('from', new Date(`${from}T00:00:00`).toISOString());
-    if (to) params.set('to', new Date(`${to}T23:59:59`).toISOString());
+    if (from) params.set(t('app.from_d98a07'), new Date(`${from}T00:00:00`).toISOString());
+    if (to) params.set(t('app.to_01b6e2'), new Date(`${to}T23:59:59`).toISOString());
     const query = params.toString();
     setRange(query ? `?${query}` : '');
   }
@@ -92,7 +94,7 @@ export default function TrainerSchedulePage() {
         target.action === 'request-cancel' && reason.trim() ? { reason: reason.trim() } : {},
       ),
     });
-    setNotice(COPY[target.action].done);
+    setNotice(t(COPY[target.action].done));
     setTarget(null);
     await reload();
   }
@@ -106,28 +108,27 @@ export default function TrainerSchedulePage() {
   return (
     <section>
       <div className="mb-5">
-        <h1 className="text-2xl font-extrabold">Schedule</h1>
+        <h1 className="text-2xl font-extrabold">{t('app.schedule_25f734')}</h1>
         <p className="text-muted">
-          {range ? 'Sessions in the period you picked.' : 'Your sessions for the week ahead, day by day.'}
+          {range ? t('app.sessions_in_the_period_you_371f07') : t('app.your_sessions_for_the_week_123370')}
         </p>
       </div>
 
       <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-surface p-4">
         <div className="min-w-40 flex-1">
-          <Field label="From">
+          <Field label={t('app.from_5da618')}>
             <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
         </div>
         <div className="min-w-40 flex-1">
-          <Field label="To">
+          <Field label={t('app.to_e12167')}>
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </Field>
         </div>
-        <Button onClick={applyRange}>Show</Button>
+        <Button onClick={applyRange}>{t('app.show_498f79')}</Button>
         {range && (
           <Button variant="outline" onClick={clearRange}>
-            Back to this week
-          </Button>
+            {t('app.back_to_this_week_a01d79')}</Button>
         )}
       </div>
       {rangeError && (
@@ -143,7 +144,7 @@ export default function TrainerSchedulePage() {
       ) : error ? (
         <ErrorState message={error} onRetry={reload} />
       ) : rows.length === 0 ? (
-        <EmptyState text="No sessions in this period." />
+        <EmptyState text={t('app.no_sessions_in_this_period_baeb28')} />
       ) : (
         [...byDay.entries()].map(([day, daySessions]) => (
           <div key={day} className="mb-6">
@@ -156,22 +157,20 @@ export default function TrainerSchedulePage() {
                 >
                   <div className="min-w-0">
                     <p className="font-semibold">{session.member.name}</p>
-                    <p className="text-sm text-muted">{formatDateTime(session.startAt)}</p>
+                    <p className="text-sm text-muted"><bdi dir="ltr">{formatDateTime(session.startAt)}</bdi></p>
                   </div>
                   <div className="ms-auto flex flex-wrap items-center gap-2">
                     <StatusBadge status={session.status} />
                     {session.status === 'BOOKED' && (
                       <RowActions>
                         <SmallButton variant="primary" onClick={() => start(session, 'complete')}>
-                          Complete
-                        </SmallButton>
-                        <SmallButton onClick={() => start(session, 'no-show')}>No-show</SmallButton>
+                          {t('app.complete_ae94f8')}</SmallButton>
+                        <SmallButton onClick={() => start(session, 'no-show')}>{t('app.no_show_41d59b')}</SmallButton>
                         <SmallButton
                           variant="destructive"
                           onClick={() => start(session, 'request-cancel')}
                         >
-                          Cancel
-                        </SmallButton>
+                          {t('app.cancel_ea4788')}</SmallButton>
                       </RowActions>
                     )}
                   </div>
@@ -184,23 +183,23 @@ export default function TrainerSchedulePage() {
 
       <FormDialog
         open={target !== null}
-        title={copy?.title ?? ''}
+        title={copy ? t(copy.title) : ''}
         description={
           target ? `${target.session.member.name} · ${formatDateTime(target.session.startAt)}` : undefined
         }
-        submitLabel={copy?.submit ?? 'Confirm'}
-        pendingLabel={copy?.pending}
+        submitLabel={copy ? t(copy.submit) : t('app.confirm_70d9be')}
+        pendingLabel={copy ? t(copy.pending) : undefined}
         destructive={copy?.destructive}
         onClose={() => setTarget(null)}
         onSubmit={submit}
       >
-        <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">{copy?.explain}</p>
+        <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">{copy ? t(copy.explain) : null}</p>
         {target?.action === 'request-cancel' && (
-          <Field label="Reason (optional)">
+          <Field label={t('app.reason_optional_170556')}>
             <Textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Anything the member should know?"
+              placeholder={t('app.anything_the_member_should_know_d51b67')}
             />
           </Field>
         )}

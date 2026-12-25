@@ -2,6 +2,7 @@
 
 import { Button } from './ui/button';
 import { useLocale } from '@/lib/i18n';
+import { errorText } from './display';
 
 export function LoadingState() {
   const { t } = useLocale();
@@ -16,10 +17,10 @@ export function EmptyState({ text }: { text?: string }) {
   return <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted">{text ?? t('common.empty')}</div>;
 }
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   return (
     <div className="rounded-2xl border border-danger/40 bg-danger/10 p-6 text-center" role="alert">
-      <p className="mb-3 font-semibold">{message}</p>
+      <p className="mb-3 font-semibold">{errorText(t, locale, message)}</p>
       <Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button>
     </div>
   );

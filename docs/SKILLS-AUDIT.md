@@ -177,3 +177,32 @@ wordmark. No backend changes, no new dependencies, no fake data
 | `accessibility` | Contrast on dark, RTL | Muted text on the light footer; photo behind text | Slate-300/400 on #0B0D10, dark text on orange/green, gradient scrim over photo, logical properties + RTL mask/gradient variants, Arabic strings added |
 | `shadcn_ui` | Token/component consistency | One-off light footer styles | Reused `btn-skew`, `cond` and the v2 colour values already in the codebase; no new palette |
 | `webapp_testing` | Verification actually run | — | `npm run typecheck` clean, `npm run build` clean (48 routes), production server screenshot-checked desktop; live verified after deploy |
+
+---
+
+# Skills audit — Arabic/RTL, honest email, data purge, performance stage
+
+Date: 2026-12-25. Scope: fix the retest findings — Arabic hero type,
+logo/bidi reversal, in-app Arabic translation, checkout amount/plan/
+duration, honest forgot-password delivery status, purging personal/QA
+member data from production, and backend N+1 performance fixes.
+
+| Skill | Checked | Found | Fixed |
+| --- | --- | --- | --- |
+| `frontend_design` | Arabic hero reads as a gym headline, not broken Latin settings | 74px/0.92 line-height + 2.5px stroke clipped Arabic on mobile | IBM Plex Sans Arabic 700, fluid size, 1.3 line-height, light stroke fill, no letter-spacing on Arabic |
+| `ui_ux_pro_max` | Money and recovery screens state the truth | Checkout amount "—"; forgot-password promised an email that never sent | Real plan/duration/amount from member APIs, blind payment blocked; delivery status shown explicitly with WhatsApp/front-desk fallback |
+| `web_design_guidelines` | Labels, direction, touch targets in RTL | Logo flipped to HOUSEIRON; EGP/fractions flipped inside Arabic | `dir=ltr`/`<bdi>` on brand, LTR-isolated money/dates/numbers, translated aria-labels |
+| `accessibility` | Arabic legibility, error comprehension | Latin tracking broke Arabic words; raw English API errors | Arabic type settings, translated error codes, generic Arabic fallback |
+| `shadcn_ui` | Token/component consistency | Status badges showed raw enums | Badge/display layer translates enums with existing tokens |
+| `react_best_practices` | Client weight after full translation | +639 app keys risked bundle growth | Catalogs stay static JSON; build 48 routes, first-load ~154–170 kB |
+| `composition_patterns` | Shared display logic | Per-page enum/name handling | `components/display.tsx` (enumText/dataName/errorText/isolate) reused everywhere |
+| `performance` | Slow membership/reports endpoints | Revenue report 6.0–6.6s from N+1; per-class counters; auth write per request | DB aggregates/groupBy in parallel: revenue 0.79–0.86s (~7.5x), classes/membership/PT ~0.8–1.3s; perf indexes migration added (not yet applied to production DB) |
+| `security_best_practices` | Personal data behind public demo login; reset honesty | Owner + QA accounts in production members; forgot response hid no-provider state | Admin purge endpoint (hard delete or anonymize keeping financial records), both accounts deleted in production, explicit emailDelivery status + rate limit |
+| `web_quality_audit` | Honest states | "Email sent" implied with no provider configured | SENT/QUEUED_NO_PROVIDER/FAILED/NOT_SENT surfaced in API and UI |
+| `webapp_testing` | Verification actually run | — | Frontend typecheck + build clean; backend 43/43 tests on real PostgreSQL; production purge and forgot status verified live |
+
+Not applicable: Figma skills (no Figma file). Still waiting on keys:
+real Resend sending (`RESEND_API_KEY` + verified sender), real
+Paymob/Fawry checkout, automated WhatsApp. Data-driven English text
+(class descriptions, trainer bios, notification bodies) remains as
+stored until translated at the data source.

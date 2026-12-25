@@ -1,4 +1,8 @@
+'use client';
+
 import { cn } from '@/lib/utils';
+import { useLocale } from '@/lib/i18n';
+import { enumText } from '@/components/display';
 
 // ألوان الحالات ثابتة في كل النظام: نشط/مدفوع أخضر،
 // قيد الانتظار/قرب ينتهي أصفر، منتهي/ملغي أحمر
@@ -22,6 +26,7 @@ const tones: Record<string, string> = {
 };
 
 export function StatusBadge({ status }: { status: string }) {
+  const { t } = useLocale();
   return (
     <span
       className={cn(
@@ -29,7 +34,7 @@ export function StatusBadge({ status }: { status: string }) {
         tones[status] || 'bg-muted/15 text-muted',
       )}
     >
-      {status.replaceAll('_', ' ')}
+      {enumText(t, status)}
     </span>
   );
 }

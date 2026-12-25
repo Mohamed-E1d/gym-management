@@ -14,6 +14,8 @@ import { ListPage } from '@/components/list-page';
 import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { useLocale } from '@/lib/i18n';
+import { dataName, type Translate } from '@/components/display';
 
 type PtPackage = {
   id: string;
@@ -42,19 +44,20 @@ function PackageFields({
   form: PackageForm;
   setForm: (form: PackageForm) => void;
 }) {
+  const { t } = useLocale();
   return (
     <>
-      <Field label="Package name">
+      <Field label={t('app.package_name_f23405')}>
         <Input
           required
           minLength={2}
-          placeholder="e.g. 8 sessions"
+          placeholder={t('app.e_g_8_sessions_2b5ada')}
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Sessions included">
+        <Field label={t('app.sessions_included_fdc2af')}>
           <Input
             required
             type="number"
@@ -65,7 +68,7 @@ function PackageFields({
             onChange={(e) => setForm({ ...form, sessionCount: e.target.value })}
           />
         </Field>
-        <Field label="Valid for (days)" hint="How long the member has to use the sessions.">
+        <Field label={t('app.valid_for_days_cbe670')} hint={t('app.how_long_the_member_has_d5fe49')}>
           <Input
             required
             type="number"
@@ -77,8 +80,8 @@ function PackageFields({
           />
         </Field>
         <Field
-          label="Discount (%)"
-          hint="Taken off the trainer's session price. 0 means full price."
+          label={t('app.discount_9ba58a')}
+          hint={t('app.taken_off_the_trainer_s_d08b47')}
         >
           <Input
             required
@@ -91,7 +94,7 @@ function PackageFields({
             onChange={(e) => setForm({ ...form, discountPercent: e.target.value })}
           />
         </Field>
-        <Field label="Session length (minutes)">
+        <Field label={t('app.session_length_minutes_4a21c4')}>
           <Input
             required
             type="number"
@@ -104,7 +107,7 @@ function PackageFields({
         </Field>
       </div>
       <Checkbox
-        label="Available for new enrollments"
+        label={t('app.available_for_new_enrollments_6c63e9')}
         checked={form.isActive}
         onChange={(checked) => setForm({ ...form, isActive: checked })}
       />
@@ -112,30 +115,31 @@ function PackageFields({
   );
 }
 
-function wholeNumber(value: string, label: string) {
+function wholeNumber(value: string, label: string, t: Translate) {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1) {
-    throw new Error(`${label} must be a whole number, at least 1.`);
+    throw new Error(t('app.must_be_a_whole_number_d32d07', { v0: label }));
   }
   return parsed;
 }
 
-function packagePayload(form: PackageForm) {
+function packagePayload(form: PackageForm, t: Translate) {
   const discountPercent = Number(form.discountPercent);
   if (form.discountPercent.trim() === '' || !Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 90) {
-    throw new Error('Discount must be between 0% and 90%.');
+    throw new Error(t('app.discount_must_be_between_0_32833b'));
   }
   return {
     name: form.name.trim(),
-    sessionCount: wholeNumber(form.sessionCount, 'Sessions included'),
-    validityDays: wholeNumber(form.validityDays, 'Validity'),
+    sessionCount: wholeNumber(form.sessionCount, t('app.sessions_included_fdc2af'), t),
+    validityDays: wholeNumber(form.validityDays, t('app.validity_b07cc2'), t),
     discountPercent,
-    durationMinutes: wholeNumber(form.durationMinutes, 'Session length'),
+    durationMinutes: wholeNumber(form.durationMinutes, t('app.session_length_2e40d0'), t),
     isActive: form.isActive,
   };
 }
 
 export default function Page() {
+  const { t } = useLocale();
   const [refresh, setRefresh] = useState(0);
   const [notice, setNotice] = useState('');
 
@@ -163,8 +167,8 @@ export default function Page() {
       <Notice>{notice}</Notice>
       <ListPage<PtPackage>
         key={refresh}
-        title="PT packages"
-        description="Session bundles members buy on top of their membership. The price comes from each trainer's session price, minus the package discount."
+        title={t('app.pt_packages_f1caa1')}
+        description={t('app.session_bundles_members_buy_on_4c1a6e')}
         endpoint="/api/v1/admin/pt-packages"
         actions={
           <Button
@@ -173,21 +177,20 @@ export default function Page() {
               setCreating(true);
             }}
           >
-            Add package
-          </Button>
+            {t('app.add_package_f75a31')}</Button>
         }
         columns={[
-          { label: 'Name', render: (r) => r.name },
-          { label: 'Sessions', render: (r) => r.sessionCount },
-          { label: 'Validity', render: (r) => `${r.validityDays} days` },
-          { label: 'Session length', render: (r) => `${r.durationMinutes} min` },
-          { label: 'Discount', render: (r) => `${Number(r.discountPercent)}%` },
+          { label: t('app.name_49ee30'), render: (r) => dataName(t, r.name) },
+          { label: t('app.sessions_a9c4b6'), render: (r) => r.sessionCount },
+          { label: t('app.validity_b07cc2'), render: (r) => t('app.days_9e4ae1', { v0: r.validityDays }) },
+          { label: t('app.session_length_2e40d0'), render: (r) => t('app.min_66a1bf', { v0: r.durationMinutes }) },
+          { label: t('app.discount_104d98'), render: (r) => <bdi dir="ltr">{t('app.percent', { v0: Number(r.discountPercent) })}</bdi> },
           {
-            label: 'Status',
+            label: t('app.status_ec53a8'),
             render: (r) => <StatusBadge status={r.isActive ? 'ACTIVE' : 'INACTIVE'} />,
           },
           {
-            label: 'Actions',
+            label: t('app.actions_06df33'),
             render: (r) => (
               <RowActions>
                 <SmallButton
@@ -203,13 +206,12 @@ export default function Page() {
                     setEditing(r);
                   }}
                 >
-                  Edit
-                </SmallButton>
+                  {t('app.edit_7dce12')}</SmallButton>
                 <SmallButton
                   variant={r.isActive ? 'destructive' : 'outline'}
                   onClick={() => setToggling(r)}
                 >
-                  {r.isActive ? 'Deactivate' : 'Activate'}
+                  {r.isActive ? t('app.deactivate_109fec') : t('app.activate_a13367')}
                 </SmallButton>
               </RowActions>
             ),
@@ -219,16 +221,16 @@ export default function Page() {
 
       <FormDialog
         open={creating}
-        title="Add PT package"
-        description="Members pick a trainer first, then one of these packages."
-        submitLabel="Add package"
+        title={t('app.add_pt_package_3f3479')}
+        description={t('app.members_pick_a_trainer_first_6ab8f6')}
+        submitLabel={t('app.add_package_f75a31')}
         onClose={() => setCreating(false)}
         onSubmit={async () => {
           await api('/api/v1/admin/pt-packages', {
             method: 'POST',
-            body: JSON.stringify(packagePayload(createForm)),
+            body: JSON.stringify(packagePayload(createForm, t)),
           });
-          done(`The ${createForm.name.trim()} package was added.`);
+          done(t('app.the_package_was_added_f9f4af', { v0: dataName(t, createForm.name.trim()) }));
         }}
       >
         <PackageFields form={createForm} setForm={setCreateForm} />
@@ -236,17 +238,17 @@ export default function Page() {
 
       <FormDialog
         open={editing !== null}
-        title="Edit PT package"
-        description="Changes apply to new enrollments only — packages members already bought keep their sessions, price, and expiry."
-        submitLabel="Save changes"
+        title={t('app.edit_pt_package_513074')}
+        description={t('app.changes_apply_to_new_enrollments_b1099e')}
+        submitLabel={t('app.save_changes_daa6b4')}
         onClose={() => setEditing(null)}
         onSubmit={async () => {
           if (!editing) return;
           await api(`/api/v1/admin/pt-packages/${editing.id}`, {
             method: 'PATCH',
-            body: JSON.stringify(packagePayload(editForm)),
+            body: JSON.stringify(packagePayload(editForm, t)),
           });
-          done(`The ${editForm.name.trim()} package was updated.`);
+          done(t('app.the_package_was_updated_6c5050', { v0: dataName(t, editForm.name.trim()) }));
         }}
       >
         <PackageFields form={editForm} setForm={setEditForm} />
@@ -254,15 +256,15 @@ export default function Page() {
 
       <FormDialog
         open={toggling !== null}
-        title={toggling?.isActive ? 'Deactivate package' : 'Activate package'}
+        title={toggling?.isActive ? t('app.deactivate_package_0a3062') : t('app.activate_package_202fe4')}
         description={
           toggling
             ? toggling.isActive
-              ? `Members won't be able to buy the ${toggling.name} package anymore. Packages already bought keep their remaining sessions until they expire.`
-              : `The ${toggling.name} package becomes available again for new enrollments.`
+              ? t('app.members_won_t_be_able_04a544', { v0: dataName(t, toggling.name) })
+              : t('app.the_package_becomes_available_again_b388f0', { v0: dataName(t, toggling.name) })
             : undefined
         }
-        submitLabel={toggling?.isActive ? 'Deactivate package' : 'Activate package'}
+        submitLabel={toggling?.isActive ? t('app.deactivate_package_0a3062') : t('app.activate_package_202fe4')}
         destructive={toggling?.isActive}
         onClose={() => setToggling(null)}
         onSubmit={async () => {
@@ -273,14 +275,13 @@ export default function Page() {
           });
           done(
             toggling.isActive
-              ? `The ${toggling.name} package is deactivated.`
-              : `The ${toggling.name} package is active again.`,
+              ? t('app.the_package_is_deactivated_31ddc7', { v0: dataName(t, toggling.name) })
+              : t('app.the_package_is_active_again_17d7b6', { v0: dataName(t, toggling.name) }),
           );
         }}
       >
         <p className="text-sm text-muted">
-          Packages are never deleted, so past enrollments and payments keep their history.
-        </p>
+          {t('app.packages_are_never_deleted_so_b16858')}</p>
       </FormDialog>
     </>
   );

@@ -11,8 +11,11 @@ import { Label } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDateTime } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import { errorText, isolate } from '@/components/display';
 
 export default function AttendancePage() {
+  const { locale, t } = useLocale();
   const members = useApi<{ data: any[] }>('/api/v1/admin/members?pageSize=100');
   const [memberId, setMemberId] = useState('');
   const [notice, setNotice] = useState('');
@@ -37,12 +40,12 @@ export default function AttendancePage() {
       const res = await api<{ data: any }>('/api/v1/admin/attendance/scan', {
         method: 'POST', body: JSON.stringify({ qrToken: clean }),
       });
-      const name = res.data?.member?.name ?? res.data?.name ?? 'Member';
-      setNotice(`${name} checked in at ${formatDateTime(res.data?.checkInAt ?? new Date())}.`);
+      const name = res.data?.member?.name ?? res.data?.name ?? t('app.member_858ba4');
+      setNotice(t('app.checked_in_at_6e7f95', { v0: name, v1: formatDateTime(res.data?.checkInAt ?? new Date()) }));
       setQrToken('');
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'That code was not accepted.');
+      setError(err instanceof Error ? err.message : t('app.that_code_was_not_accepted_b2311a'));
     } finally { setScanning(false); }
   }
 
@@ -74,7 +77,7 @@ export default function AttendancePage() {
         void tick();
       });
     } catch {
-      setError('Camera is not available here. Type or paste the member code instead.');
+      setError(t('app.camera_is_not_available_here_1dde2c'));
     }
   }
 
@@ -88,11 +91,11 @@ export default function AttendancePage() {
         method: 'POST',
         body: JSON.stringify({ memberId }),
       });
-      setNotice(`${res.data.member?.name ?? 'Member'} checked in at ${formatDateTime(res.data.checkInAt)}.`);
+      setNotice(t('app.checked_in_at_6e7f95', { v0: res.data.member?.name ?? t('app.member_858ba4'), v1: formatDateTime(res.data.checkInAt) }));
       setMemberId('');
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Check-in failed');
+      setError(err instanceof Error ? err.message : t('app.check_in_failed_b65034'));
     } finally {
       setCheckingIn(false);
     }
@@ -106,10 +109,10 @@ export default function AttendancePage() {
       const res = await api<{ data: any }>(`/api/v1/admin/attendance/${row.id}/check-out`, {
         method: 'POST',
       });
-      setNotice(`${row.member.name} checked out at ${formatDateTime(res.data.checkOutAt)}.`);
+      setNotice(t('app.checked_out_at_67d66e', { v0: row.member.name, v1: formatDateTime(res.data.checkOutAt) }));
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Check-out failed');
+      setError(err instanceof Error ? err.message : t('app.check_out_failed_626765'));
     } finally {
       setCheckingOutId('');
     }
@@ -121,70 +124,70 @@ export default function AttendancePage() {
         <Notice>{notice}</Notice>
         {error && (
           <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
-            {error}
+            {errorText(t, locale, error)}
           </p>
         )}
         <Card className="mb-6">
-          <h2 className="mb-1 font-bold">Scan a member code</h2>
-          <p className="mb-3 text-sm text-muted">Point the camera at the QR code on the member's phone, or type the code under it.</p>
-          {cameraOn && <video ref={videoRef} className="mb-3 aspect-video w-full rounded-xl bg-charcoal object-cover" muted playsInline aria-label="Camera preview for QR scanning" />}
+          <h2 className="mb-1 font-bold">{t('app.scan_a_member_code_47947e')}</h2>
+          <p className="mb-3 text-sm text-muted">{t('app.point_the_camera_at_the_7c9f5a')}</p>
+          {cameraOn && <video ref={videoRef} className="mb-3 aspect-video w-full rounded-xl bg-charcoal object-cover" muted playsInline aria-label={t('app.camera_preview_for_qr_scanning_1b4611')} />}
           <form onSubmit={(e) => { e.preventDefault(); void scanToken(qrToken); }} className="flex flex-wrap items-end gap-3">
             <div className="min-w-64 flex-1">
-              <Label htmlFor="qr-token">Member code</Label>
-              <Input id="qr-token" value={qrToken} onChange={(e) => setQrToken(e.target.value)} placeholder="Paste or type the code…" autoComplete="off" />
+              <Label htmlFor="qr-token">{t('app.member_code_eb6e9c')}</Label>
+              <Input id="qr-token" dir="ltr" className="text-start" value={qrToken} onChange={(e) => setQrToken(e.target.value)} placeholder={t('app.paste_or_type_the_code_a5197f')} autoComplete="off" />
             </div>
-            <Button type="submit" disabled={scanning || !qrToken.trim()}>{scanning ? 'Checking…' : 'Check in with code'}</Button>
+            <Button type="submit" disabled={scanning || !qrToken.trim()}>{scanning ? t('app.checking_cbe701') : t('app.check_in_with_code_488930')}</Button>
             {detectorSupported && (
               <Button type="button" variant="outline" onClick={() => (cameraOn ? stopCamera() : void startCamera())}>
-                {cameraOn ? 'Stop camera' : 'Use camera'}
+                {cameraOn ? t('app.stop_camera_135156') : t('app.use_camera_1750e1')}
               </Button>
             )}
           </form>
-          {!detectorSupported && <p className="mt-2 text-sm text-muted">This browser can't scan with the camera, so type the code instead.</p>}
+          {!detectorSupported && <p className="mt-2 text-sm text-muted">{t('app.this_browser_can_t_scan_51e04d')}</p>}
         </Card>
         <Card>
-          <h2 className="mb-3 font-bold">Check in a member</h2>
+          <h2 className="mb-3 font-bold">{t('app.check_in_a_member_8a9747')}</h2>
           <form onSubmit={checkIn} className="flex flex-wrap items-end gap-3">
             <div className="min-w-64 flex-1">
-              <Label htmlFor="member">Member</Label>
+              <Label htmlFor="member">{t('app.member_858ba4')}</Label>
               <Select
                 id="member"
                 required
                 value={memberId}
                 onChange={(e) => setMemberId(e.target.value)}
               >
-                <option value="">Choose a member…</option>
+                <option value="">{t('app.choose_a_member_de0666')}</option>
                 {(members.data?.data ?? []).map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} — {m.email}
+                    {m.name} — {isolate(m.email)}
                   </option>
                 ))}
               </Select>
             </div>
             <Button type="submit" disabled={checkingIn}>
-              {checkingIn ? 'Checking in…' : 'Check in'}
+              {checkingIn ? t('app.checking_in_f1184c') : t('app.check_in_275d15')}
             </Button>
           </form>
         </Card>
       </div>
       <ListPage<any>
         key={refreshKey}
-        title="Attendance"
-        description="Members still in the gym have a check-out button on their row."
+        title={t('app.attendance_6d1460')}
+        description={t('app.members_still_in_the_gym_a4c602')}
         endpoint="/api/v1/admin/attendance?pageSize=50"
         columns={[
-          { label: 'Member', render: (r) => r.member.name },
-          { label: 'Check in', render: (r) => formatDateTime(r.checkInAt) },
-          { label: 'Check out', render: (r) => (r.checkOutAt ? formatDateTime(r.checkOutAt) : 'In gym') },
+          { label: t('app.member_858ba4'), render: (r) => r.member.name },
+          { label: t('app.check_in_275d15'), render: (r) => <bdi dir="ltr">{formatDateTime(r.checkInAt)}</bdi> },
+          { label: t('app.check_out_377e99'), render: (r) => (r.checkOutAt ? <bdi dir="ltr">{formatDateTime(r.checkOutAt)}</bdi> : t('app.in_gym_bad69b')) },
           {
-            label: 'Actions',
+            label: t('app.actions_06df33'),
             render: (r) =>
               r.checkOutAt ? (
                 <span className="text-muted">—</span>
               ) : (
                 <RowActions>
                   <SmallButton disabled={checkingOutId === r.id} onClick={() => void checkOut(r)}>
-                    {checkingOutId === r.id ? 'Checking out…' : 'Check out'}
+                    {checkingOutId === r.id ? t('app.checking_out_4f4ae2') : t('app.check_out_377e99')}
                   </SmallButton>
                 </RowActions>
               ),

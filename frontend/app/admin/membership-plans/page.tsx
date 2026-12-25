@@ -16,6 +16,8 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import { dataName, type Translate } from '@/components/display';
 
 type Plan = {
   id: string;
@@ -32,19 +34,20 @@ const emptyForm = { name: '', price: '', durationDays: '30', description: '', is
 type PlanForm = typeof emptyForm;
 
 function PlanFields({ form, setForm }: { form: PlanForm; setForm: (form: PlanForm) => void }) {
+  const { t } = useLocale();
   return (
     <>
-      <Field label="Plan name">
+      <Field label={t('app.plan_name_a5a4f8')}>
         <Input
           required
           minLength={2}
-          placeholder="e.g. Monthly"
+          placeholder={t('app.e_g_monthly_fff77a')}
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Price (EGP)">
+        <Field label={t('app.price_egp_e8ce25')}>
           <Input
             required
             type="number"
@@ -56,7 +59,7 @@ function PlanFields({ form, setForm }: { form: PlanForm; setForm: (form: PlanFor
             onChange={(e) => setForm({ ...form, price: e.target.value })}
           />
         </Field>
-        <Field label="Duration (days)" hint="30 for a month, 90 for three months, 365 for a year.">
+        <Field label={t('app.duration_days_63b300')} hint={t('app.n_30_for_a_month_90_a9ad3f')}>
           <Input
             required
             type="number"
@@ -68,27 +71,27 @@ function PlanFields({ form, setForm }: { form: PlanForm; setForm: (form: PlanFor
           />
         </Field>
       </div>
-      <Field label="Description" hint="Shown on the public plans page.">
+      <Field label={t('app.description_b5a7ad')} hint={t('app.shown_on_the_public_plans_be8095')}>
         <Textarea
-          placeholder="What's included — gym floor access, classes, guest passes…"
+          placeholder={t('app.what_s_included_gym_floor_134c74')}
           value={form.description}
           onChange={(e) => setForm({ ...form, description: e.target.value })}
         />
       </Field>
       <Checkbox
-        label="Family plan"
+        label={t('app.family_plan_f22ad6')}
         checked={form.isFamily}
         onChange={(checked) => setForm({ ...form, isFamily: checked })}
       />
       {form.isFamily && (
-        <Field label="Max family members" hint="How many people this one plan covers.">
+        <Field label={t('app.max_family_members_10bb94')} hint={t('app.how_many_people_this_one_7b3575')}>
           <Input type="number" min={2} step={1} inputMode="numeric" required
             value={form.maxFamilyMembers}
             onChange={(e) => setForm({ ...form, maxFamilyMembers: e.target.value })} />
         </Field>
       )}
       <Checkbox
-        label="Available for new memberships"
+        label={t('app.available_for_new_memberships_0be4f6')}
         checked={form.isActive}
         onChange={(checked) => setForm({ ...form, isActive: checked })}
       />
@@ -96,18 +99,18 @@ function PlanFields({ form, setForm }: { form: PlanForm; setForm: (form: PlanFor
   );
 }
 
-function planPayload(form: PlanForm) {
+function planPayload(form: PlanForm, t: Translate) {
   const price = Number(form.price);
   if (form.price.trim() === '' || !Number.isFinite(price) || price <= 0) {
-    throw new Error('Enter a price above zero.');
+    throw new Error(t('app.enter_a_price_above_zero_120e1c'));
   }
   const durationDays = Number(form.durationDays);
   if (!Number.isInteger(durationDays) || durationDays < 1) {
-    throw new Error('Duration must be a whole number of days, at least 1.');
+    throw new Error(t('app.duration_must_be_a_whole_8412a0'));
   }
   const maxFamilyMembers = Number(form.maxFamilyMembers);
   if (form.isFamily && (!Number.isInteger(maxFamilyMembers) || maxFamilyMembers < 2)) {
-    throw new Error('A family plan must cover at least 2 members.');
+    throw new Error(t('app.a_family_plan_must_cover_4232c9'));
   }
   return {
     name: form.name.trim(),
@@ -121,6 +124,7 @@ function planPayload(form: PlanForm) {
 }
 
 export default function Page() {
+  const { t } = useLocale();
   const [refresh, setRefresh] = useState(0);
   const [notice, setNotice] = useState('');
 
@@ -148,8 +152,8 @@ export default function Page() {
       <Notice>{notice}</Notice>
       <ListPage<Plan>
         key={refresh}
-        title="Membership plans"
-        description="The plans members can buy. Personal training is sold separately, on top of a membership."
+        title={t('app.membership_plans_608250')}
+        description={t('app.the_plans_members_can_buy_9a05b8')}
         endpoint="/api/v1/admin/membership-plans"
         actions={
           <Button
@@ -158,20 +162,19 @@ export default function Page() {
               setCreating(true);
             }}
           >
-            Add plan
-          </Button>
+            {t('app.add_plan_17c16c')}</Button>
         }
         columns={[
-          { label: 'Name', render: (r) => r.name },
-          { label: 'Price', render: (r) => formatMoney(r.price) },
-          { label: 'Duration', render: (r) => `${r.durationDays} days` },
-          { label: 'Type', render: (r) => (r.isFamily ? `Family · up to ${r.maxFamilyMembers ?? '—'}` : 'Individual') },
+          { label: t('app.name_49ee30'), render: (r) => dataName(t, r.name) },
+          { label: t('app.price_360114'), render: (r) => <bdi dir="ltr">{formatMoney(r.price)}</bdi> },
+          { label: t('app.duration_e02d2a'), render: (r) => t('app.days_9e4ae1', { v0: r.durationDays }) },
+          { label: t('app.type_a1fa27'), render: (r) => (r.isFamily ? t('app.family_up_to_54578e', { v0: r.maxFamilyMembers ?? '—' }) : t('app.individual_2dd447')) },
           {
-            label: 'Status',
+            label: t('app.status_ec53a8'),
             render: (r) => <StatusBadge status={r.isActive ? 'ACTIVE' : 'INACTIVE'} />,
           },
           {
-            label: 'Actions',
+            label: t('app.actions_06df33'),
             render: (r) => (
               <RowActions>
                 <SmallButton
@@ -188,13 +191,12 @@ export default function Page() {
                     setEditing(r);
                   }}
                 >
-                  Edit
-                </SmallButton>
+                  {t('app.edit_7dce12')}</SmallButton>
                 <SmallButton
                   variant={r.isActive ? 'destructive' : 'outline'}
                   onClick={() => setToggling(r)}
                 >
-                  {r.isActive ? 'Deactivate' : 'Activate'}
+                  {r.isActive ? t('app.deactivate_109fec') : t('app.activate_a13367')}
                 </SmallButton>
               </RowActions>
             ),
@@ -204,16 +206,16 @@ export default function Page() {
 
       <FormDialog
         open={creating}
-        title="Add membership plan"
-        description="It shows up on the public plans page as soon as it's active."
-        submitLabel="Add plan"
+        title={t('app.add_membership_plan_5daa2f')}
+        description={t('app.it_shows_up_on_the_51e709')}
+        submitLabel={t('app.add_plan_17c16c')}
         onClose={() => setCreating(false)}
         onSubmit={async () => {
           await api('/api/v1/admin/membership-plans', {
             method: 'POST',
-            body: JSON.stringify(planPayload(createForm)),
+            body: JSON.stringify(planPayload(createForm, t)),
           });
-          done(`The ${createForm.name.trim()} plan was added.`);
+          done(t('app.the_plan_was_added_0b030f', { v0: dataName(t, createForm.name.trim()) }));
         }}
       >
         <PlanFields form={createForm} setForm={setCreateForm} />
@@ -221,17 +223,17 @@ export default function Page() {
 
       <FormDialog
         open={editing !== null}
-        title="Edit membership plan"
-        description="Price and duration changes apply to new purchases only — members who already bought this plan keep what they paid for."
-        submitLabel="Save changes"
+        title={t('app.edit_membership_plan_1aad10')}
+        description={t('app.price_and_duration_changes_apply_d57138')}
+        submitLabel={t('app.save_changes_daa6b4')}
         onClose={() => setEditing(null)}
         onSubmit={async () => {
           if (!editing) return;
           await api(`/api/v1/admin/membership-plans/${editing.id}`, {
             method: 'PATCH',
-            body: JSON.stringify(planPayload(editForm)),
+            body: JSON.stringify(planPayload(editForm, t)),
           });
-          done(`The ${editForm.name.trim()} plan was updated.`);
+          done(t('app.the_plan_was_updated_e9cfdf', { v0: dataName(t, editForm.name.trim()) }));
         }}
       >
         <PlanFields form={editForm} setForm={setEditForm} />
@@ -239,15 +241,15 @@ export default function Page() {
 
       <FormDialog
         open={toggling !== null}
-        title={toggling?.isActive ? 'Deactivate plan' : 'Activate plan'}
+        title={toggling?.isActive ? t('app.deactivate_plan_64fd6a') : t('app.activate_plan_d31790')}
         description={
           toggling
             ? toggling.isActive
-              ? `New members won't be able to buy the ${toggling.name} plan, and it disappears from the public plans page. Memberships already bought on it keep running until they expire.`
-              : `The ${toggling.name} plan becomes available again for new memberships and on the public plans page.`
+              ? t('app.new_members_won_t_be_2516fc', { v0: dataName(t, toggling.name) })
+              : t('app.the_plan_becomes_available_again_f6e928', { v0: dataName(t, toggling.name) })
             : undefined
         }
-        submitLabel={toggling?.isActive ? 'Deactivate plan' : 'Activate plan'}
+        submitLabel={toggling?.isActive ? t('app.deactivate_plan_64fd6a') : t('app.activate_plan_d31790')}
         destructive={toggling?.isActive}
         onClose={() => setToggling(null)}
         onSubmit={async () => {
@@ -258,14 +260,13 @@ export default function Page() {
           });
           done(
             toggling.isActive
-              ? `The ${toggling.name} plan is deactivated.`
-              : `The ${toggling.name} plan is active again.`,
+              ? t('app.the_plan_is_deactivated_fdb780', { v0: dataName(t, toggling.name) })
+              : t('app.the_plan_is_active_again_40a93a', { v0: dataName(t, toggling.name) }),
           );
         }}
       >
         <p className="text-sm text-muted">
-          Plans are never deleted, so past memberships and payments keep their history.
-        </p>
+          {t('app.plans_are_never_deleted_so_6ee730')}</p>
       </FormDialog>
     </>
   );

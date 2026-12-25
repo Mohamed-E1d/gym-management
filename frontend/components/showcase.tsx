@@ -6,9 +6,9 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { QrCode, Snowflake, Users, Zap } from 'lucide-react';
 import { useApi } from '@/lib/use-api';
 import { useLocale } from '@/lib/i18n';
-import { formatDate, formatTime } from '@/lib/format';
+import { formatDate, formatMoney, formatNumber, formatTime, isolateLtr } from '@/lib/format';
 const trainerName = (c: any) => c.trainer?.user?.name ?? c.trainer?.name ?? c.trainerName ?? '';
-const when = (c: any) => { const s = c.startsAt ?? c.startAt; return s ? `${formatDate(s)} · ${formatTime(s)}` : ''; };
+const when = (c: any) => { const s = c.startsAt ?? c.startAt; return s ? isolateLtr(`${formatDate(s)} · ${formatTime(s)}`) : ''; };
 
 /** حركة ظهور عند التمرير — بتتحترم prefers-reduced-motion من CSS */
 export function Reveal({ children, delay = 0, className = '' }: { children: ReactNode; delay?: number; className?: string }) {
@@ -38,7 +38,7 @@ export function Marquee() {
   const row = [...words, ...words];
   return (
     <div className="flex h-11 items-center overflow-hidden bg-[#ff6b1a] text-[#16100b]" aria-hidden>
-      <div className="marquee-track flex w-max items-center gap-3 pe-3 text-[15px] font-black uppercase tracking-[2px]">
+      <div className="marquee-track flex w-max items-center gap-3 pe-3 text-[15px] font-black uppercase tracking-[2px] rtl:tracking-normal">
         {[...row, ...row].map((w, i) => (
           <span key={i} className="flex items-center gap-3 whitespace-nowrap">{w} <span aria-hidden>✦</span></span>
         ))}
@@ -58,13 +58,13 @@ export function NextClassCard() {
       <p className="flex items-start gap-2">
         <span className="dot-pulse mt-2.5 size-[9px] shrink-0 rounded-full bg-green-500" aria-hidden />
         <strong className="text-[30px] font-extrabold leading-tight">
-          {spots != null ? `${spots} ${t('home.spotsLeft')}` : t('home.openNow')}
+          {spots != null ? `${formatNumber(spots)} ${t('home.spotsLeft')}` : t('home.openNow')}
         </strong>
       </p>
       {next && (
         <p className="mt-1 text-[13px] leading-relaxed text-slate-300">
-          {t('home.nextClass')}: {next.name}
-          {trainerName(next) ? ` ${t('home.with')} ${trainerName(next)}` : ''}
+          {t('home.nextClass')}: <bdi>{next.name}</bdi>
+          {trainerName(next) ? <> {t('home.with')} <bdi>{trainerName(next)}</bdi></> : ''}
           <span className="block" dir="auto">{when(next)}</span>
         </p>
       )}
@@ -92,7 +92,7 @@ export function HeroPlans() {
     if (plan.durationDays >= 180) return t('home.bestValueFreeze');
     if (monthly && plan.durationDays > 31) {
       const save = Number(monthly.price) * Math.round(plan.durationDays / 30) - Number(plan.price);
-      if (save > 0) return t('home.saveAmount', { amount: `${save.toLocaleString('en-EG')} EGP` });
+      if (save > 0) return t('home.saveAmount', { amount: formatMoney(save) });
     }
     return t('home.fullAccessClasses');
   };
@@ -103,11 +103,11 @@ export function HeroPlans() {
         return (
           <Link key={plan.id} href={`/signup?planId=${plan.id}`}
             className={`block border p-4 backdrop-blur-md transition-colors lg:px-5 lg:py-[18px] ${pop ? 'border-[#ff6b1a] bg-[#ff6b1a]/15' : 'border-white/15 bg-[#0d1014]/85 hover:border-white/40'}`}>
-            <small className="text-[11px] font-black uppercase tracking-[1.5px] text-[#fdba74]">
-              {pop ? `${t('home.mostJoined')} · ` : ''}{plan.isFamily ? `${t('common.familyPlan')} · ${plan.maxFamilyMembers ?? 4} ${t('home.people')}` : plan.name}
+            <small className="text-[11px] font-black uppercase tracking-[1.5px] text-[#fdba74] rtl:tracking-normal">
+              {pop ? `${t('home.mostJoined')} · ` : ''}{plan.isFamily ? `${t('common.familyPlan')} · ${formatNumber(plan.maxFamilyMembers ?? 4)} ${t('home.people')}` : <bdi>{plan.name}</bdi>}
             </small>
             <strong className="my-1 block text-[27px] font-extrabold leading-none tabular-nums">
-              {Number(plan.price).toLocaleString('en-EG')} EGP
+              {formatMoney(plan.price)}
             </strong>
             <span className="text-[13px] text-slate-300">{note(plan)}</span>
           </Link>
@@ -131,7 +131,7 @@ export function WhyIronHouse() {
       <img src="/images/boxing.jpg" alt="" aria-hidden className="absolute inset-y-0 end-0 hidden h-full w-2/5 object-cover opacity-45 [mask-image:linear-gradient(to_left,black,transparent)] rtl:[mask-image:linear-gradient(to_right,black,transparent)] lg:block" />
       <div className="relative px-5 py-16 sm:px-8 lg:px-14 lg:py-20">
         <Reveal>
-          <p className="font-bold uppercase tracking-widest text-orange-400">{t('brand.name')}</p>
+          <p dir="ltr" className="font-bold uppercase tracking-widest text-orange-400 rtl:text-right">{t('brand.name')}</p>
           <h2 className="cond mt-2 max-w-xl text-[42px] font-black uppercase leading-[.95] sm:text-[54px]">{t('home.whyTitle')}</h2>
         </Reveal>
         <div className="mt-10 grid max-w-3xl gap-4 sm:grid-cols-2">
@@ -157,7 +157,7 @@ export function PageHero({ title, text, image }: { title: string; text?: string;
       <img src={image} alt="" aria-hidden className="kenburns absolute inset-0 h-full w-full object-cover opacity-55" />
       <div className="absolute inset-0 bg-gradient-to-t from-[#171a21] via-[#171a21]/55 to-transparent" aria-hidden />
       <div className="relative mx-auto max-w-6xl px-4 pb-14 pt-24 sm:pt-32">
-        <p className="fade-up font-bold uppercase tracking-widest text-orange-400">IRON HOUSE</p>
+        <p dir="ltr" className="fade-up font-bold uppercase tracking-widest text-orange-400 rtl:text-right">IRON HOUSE</p>
         <h1 className="fade-up mt-2 max-w-3xl text-4xl font-extrabold uppercase leading-tight sm:text-6xl" style={{ animationDelay: '90ms' }}>{title}</h1>
         {text && <p className="fade-up mt-3 max-w-2xl text-lg text-white/85" style={{ animationDelay: '180ms' }}>{text}</p>}
       </div>
@@ -168,7 +168,7 @@ export function PageHero({ title, text, image }: { title: string; text?: string;
 export function SectionHeading({ kicker, title, text }: { kicker: string; title: string; text?: string }) {
   return (
     <Reveal>
-      <p className="flex items-center gap-3 font-bold uppercase tracking-widest text-primary-text">
+      <p className="flex items-center gap-3 font-bold uppercase tracking-widest text-primary-text rtl:tracking-normal">
         <span className="h-0.5 w-10 bg-primary" aria-hidden /> {kicker}
       </p>
       <h2 className="mt-2 text-3xl font-extrabold uppercase leading-tight sm:text-4xl">{title}</h2>

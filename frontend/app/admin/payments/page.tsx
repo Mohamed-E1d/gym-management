@@ -18,28 +18,31 @@ import { StatusBadge } from '@/components/ui/badge';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import { enumText, isolate, type Translate, dataName, errorText } from '@/components/display';
 
 const METHODS = [
-  { value: 'CASH', label: 'Cash' },
-  { value: 'CARD_POS', label: 'Card (POS)' },
-  { value: 'INSTAPAY', label: 'InstaPay' },
-  { value: 'BANK_TRANSFER', label: 'Bank transfer' },
+  { value: 'CASH' },
+  { value: 'CARD_POS' },
+  { value: 'INSTAPAY' },
+  { value: 'BANK_TRANSFER' },
 ];
 
-function methodLabel(value: string) {
-  return METHODS.find((m) => m.value === value)?.label ?? value.replaceAll('_', ' ');
+function methodLabel(value: string, t: Translate) {
+  return enumText(t, value);
 }
 
 function SummaryRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
       <span className="text-muted">{label}</span>
-      <span className={strong ? 'text-base font-extrabold tabular-nums' : 'font-semibold'}>{value}</span>
+      <span className={strong ? 'text-base font-extrabold tabular-nums' : 'font-semibold'}><bdi>{value}</bdi></span>
     </div>
   );
 }
 
 export default function PaymentsPage() {
+  const { locale, t } = useLocale();
   const memberships = useApi<{ data: any[] }>('/api/v1/admin/memberships?pageSize=100');
   const enrollments = useApi<{ data: any[] }>('/api/v1/admin/pt-enrollments?pageSize=100');
   const openMemberships = (memberships.data?.data ?? []).filter((m) => m.status !== 'CANCELLED');
@@ -79,10 +82,10 @@ export default function PaymentsPage() {
   const targetItem =
     kind === 'membership'
       ? target
-        ? `${target.plan.name} membership`
+        ? t('app.membership_d9e1bb', { v0: dataName(t, target.plan.name) })
         : ''
       : target
-        ? `${target.package.name} with ${target.trainer.user.name}`
+        ? t('app.with_fd6f1c', { v0: dataName(t, target.package.name), v1: target.trainer.user.name })
         : '';
   const targetTotal = target ? Number(kind === 'membership' ? target.priceSnapshot : target.totalPrice) : 0;
 
@@ -122,8 +125,8 @@ export default function PaymentsPage() {
   }
 
   async function review() {
-    if (!targetId) throw new Error(kind === 'membership' ? 'Choose a membership first.' : 'Choose a PT package first.');
-    if (!(Number(amount) > 0)) throw new Error('Enter an amount greater than zero.');
+    if (!targetId) throw new Error(kind === 'membership' ? t('app.choose_a_membership_first_b2a938') : t('app.choose_a_pt_package_first_a69554'));
+    if (!(Number(amount) > 0)) throw new Error(t('app.enter_an_amount_greater_than_f18055'));
     setConfirmOpen(true);
   }
 
@@ -139,8 +142,8 @@ export default function PaymentsPage() {
     });
     savedRef.current = true;
     refresh(
-      `Payment recorded: ${formatMoney(res.data.amount)} by ${methodLabel(res.data.method)} ` +
-        `from ${targetMember} — receipt ${res.data.receiptNumber}.`,
+      `${t('app.payment_recorded_by_a6ebd7', { v0: formatMoney(res.data.amount), v1: methodLabel(res.data.method, t) })} ` +
+        t('app.from_receipt_e675a1', { v0: targetMember, v1: res.data.receiptNumber }),
     );
   }
 
@@ -156,11 +159,11 @@ export default function PaymentsPage() {
   }
 
   async function reviewRefund() {
-    if (!(Number(refundAmount) > 0)) throw new Error('Enter an amount greater than zero.');
+    if (!(Number(refundAmount) > 0)) throw new Error(t('app.enter_an_amount_greater_than_f18055'));
     if (Number(refundAmount) > refundable) {
-      throw new Error(`Only ${formatMoney(refundable)} is left to refund on this payment.`);
+      throw new Error(t('app.only_is_left_to_refund_094603', { v0: formatMoney(refundable) }));
     }
-    if (refundReason.trim().length < 2) throw new Error('Write a short reason for the refund.');
+    if (refundReason.trim().length < 2) throw new Error(t('app.write_a_short_reason_for_626be1'));
     setRefundConfirmOpen(true);
   }
 
@@ -171,8 +174,8 @@ export default function PaymentsPage() {
     });
     refundSavedRef.current = true;
     refresh(
-      `Refunded ${formatMoney(res.data.amount)} to ${refundMember} ` +
-        `(receipt ${refunding.receiptNumber}). The original payment stays in the history.`,
+      `${t('app.refunded_to_4e7537', { v0: formatMoney(res.data.amount), v1: refundMember })} ` +
+        t('app.receipt_the_original_payment_stays_35d835', { v0: refunding.receiptNumber }),
     );
   }
 
@@ -194,7 +197,7 @@ export default function PaymentsPage() {
       const res = await api<{ data: any }>(`/api/v1/admin/payments/${row.id}/receipt`);
       setReceipt(res.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load the receipt.');
+      setError(err instanceof Error ? err.message : t('app.could_not_load_the_receipt_1734c7'));
     } finally {
       setReceiptLoadingId('');
     }
@@ -209,27 +212,27 @@ export default function PaymentsPage() {
       <Notice>{notice}</Notice>
       {error && (
         <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
-          {error}
+          {errorText(t, locale, error)}
         </p>
       )}
       <ListPage<any>
         key={refreshKey}
-        title="Payments"
+        title={t('app.payments_daef64')}
         endpoint="/api/v1/admin/payments?pageSize=50"
-        actions={<Button onClick={openForm}>Record payment</Button>}
+        actions={<Button onClick={openForm}>{t('app.record_payment_c5717b')}</Button>}
         columns={[
-          { label: 'Receipt', render: (r) => r.receiptNumber },
-          { label: 'Member', render: (r) => r.membership?.member.name || r.ptEnrollment?.member.name || '—' },
-          { label: 'Amount', render: (r) => formatMoney(r.amount) },
-          { label: 'Method', render: (r) => methodLabel(r.method) },
-          { label: 'Paid', render: (r) => formatDate(r.paidAt) },
-          { label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+          { label: t('app.receipt_d6d7c5'), render: (r) => <bdi dir="ltr">{r.receiptNumber}</bdi> },
+          { label: t('app.member_858ba4'), render: (r) => r.membership?.member.name || r.ptEnrollment?.member.name || '—' },
+          { label: t('app.amount_b2f406'), render: (r) => <bdi dir="ltr">{formatMoney(r.amount)}</bdi> },
+          { label: t('app.method_4c3880'), render: (r) => methodLabel(r.method, t) },
+          { label: t('app.paid_e0010a'), render: (r) => <bdi dir="ltr">{formatDate(r.paidAt)}</bdi> },
+          { label: t('app.status_ec53a8'), render: (r) => <StatusBadge status={r.status} /> },
           {
-            label: 'Actions',
+            label: t('app.actions_06df33'),
             render: (r) => (
               <RowActions>
                 <SmallButton disabled={receiptLoadingId === r.id} onClick={() => void showReceipt(r)}>
-                  {receiptLoadingId === r.id ? 'Loading…' : 'Receipt'}
+                  {receiptLoadingId === r.id ? t('app.loading_5f02f0') : t('app.receipt_d6d7c5')}
                 </SmallButton>
                 {r.status !== 'REFUNDED' && (
                   <SmallButton
@@ -245,8 +248,7 @@ export default function PaymentsPage() {
                       setRefundReason('');
                     }}
                   >
-                    Refund
-                  </SmallButton>
+                    {t('app.refund_76f0ed')}</SmallButton>
                 )}
               </RowActions>
             ),
@@ -256,14 +258,14 @@ export default function PaymentsPage() {
 
       <FormDialog
         open={formOpen}
-        title="Record payment"
-        description="For a membership or a PT package. You will check a summary before anything is saved."
-        submitLabel="Review payment"
-        pendingLabel="Checking…"
+        title={t('app.record_payment_c5717b')}
+        description={t('app.for_a_membership_or_a_c50e81')}
+        submitLabel={t('app.review_payment_0c1aa6')}
+        pendingLabel={t('app.checking_cbe701')}
         onClose={() => setFormOpen(false)}
         onSubmit={review}
       >
-        <Field label="Payment for">
+        <Field label={t('app.payment_for_ec0d95')}>
           <Select
             value={kind}
             onChange={(e) => {
@@ -272,29 +274,29 @@ export default function PaymentsPage() {
               setAmount('');
             }}
           >
-            <option value="membership">Membership</option>
-            <option value="pt">PT package</option>
+            <option value="membership">{t('app.membership_77a3f5')}</option>
+            <option value="pt">{t('app.pt_package_a8d884')}</option>
           </Select>
         </Field>
-        <Field label={kind === 'membership' ? 'Membership' : 'PT package'}>
+        <Field label={kind === 'membership' ? t('app.membership_77a3f5') : t('app.pt_package_a8d884')}>
           <Select required value={targetId} onChange={(e) => chooseTarget(e.target.value)}>
-            <option value="">{kind === 'membership' ? 'Choose a membership…' : 'Choose a PT package…'}</option>
+            <option value="">{kind === 'membership' ? t('app.choose_a_membership_b3878f') : t('app.choose_a_pt_package_ba3f2c')}</option>
             {kind === 'membership'
               ? openMemberships.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.member.name} — {m.plan.name} — {formatMoney(m.priceSnapshot)} ({m.status.replaceAll('_', ' ').toLowerCase()})
+                    {m.member.name} — {dataName(t, m.plan.name)} — {isolate(formatMoney(m.priceSnapshot))} ({enumText(t, m.status)})
                   </option>
                 ))
               : openEnrollments.map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.member.name} — {e.package.name} with {e.trainer.user.name} — {formatMoney(e.totalPrice)} ({e.status.replaceAll('_', ' ').toLowerCase()})
+                    {e.member.name} — {dataName(t, e.package.name)} {' '}{t('app.with_23a58b')}{' '}{e.trainer.user.name} — {isolate(formatMoney(e.totalPrice))} ({enumText(t, e.status)})
                   </option>
                 ))}
           </Select>
         </Field>
         <Field
-          label="Amount (EGP)"
-          hint={target ? `Full price is ${formatMoney(targetTotal)}. A smaller amount is recorded as a part payment.` : undefined}
+          label={t('app.amount_egp_10a45b')}
+          hint={target ? t('app.full_price_is_a_smaller_0da1a9', { v0: formatMoney(targetTotal) }) : undefined}
         >
           <Input
             type="number"
@@ -306,11 +308,11 @@ export default function PaymentsPage() {
             placeholder="0.00"
           />
         </Field>
-        <Field label="Method">
+        <Field label={t('app.method_4c3880')}>
           <Select value={method} onChange={(e) => setMethod(e.target.value)}>
             {METHODS.map((m) => (
               <option key={m.value} value={m.value}>
-                {m.label}
+                {enumText(t, m.value)}
               </option>
             ))}
           </Select>
@@ -319,42 +321,41 @@ export default function PaymentsPage() {
 
       <FormDialog
         open={confirmOpen}
-        title="Check before saving"
-        description="This records the payment right away. Go back if anything looks off."
-        submitLabel="Save payment"
-        pendingLabel="Saving…"
+        title={t('app.check_before_saving_2f61d1')}
+        description={t('app.this_records_the_payment_right_eb4e29')}
+        submitLabel={t('app.save_payment_7f0675')}
+        pendingLabel={t('app.saving_eedf6b')}
         onClose={closeConfirm}
         onSubmit={save}
       >
         <div className="grid gap-2 rounded-lg bg-background p-4 text-sm">
-          <SummaryRow label="Member" value={targetMember} />
-          <SummaryRow label="For" value={targetItem} />
-          <SummaryRow label="Method" value={methodLabel(method)} />
-          <SummaryRow label="Amount" value={formatMoney(Number(amount))} strong />
+          <SummaryRow label={t('app.member_858ba4')} value={targetMember} />
+          <SummaryRow label={t('app.for_39e61d')} value={targetItem} />
+          <SummaryRow label={t('app.method_4c3880')} value={methodLabel(method, t)} />
+          <SummaryRow label={t('app.amount_b2f406')} value={formatMoney(Number(amount))} strong />
           {target && Number(amount) < targetTotal && (
             <p className="text-muted">
-              Part payment — {formatMoney(targetTotal - Number(amount))} of the full price stays outstanding.
-            </p>
+              {t('app.part_payment_8e101e')}{' '}<bdi dir="ltr">{formatMoney(targetTotal - Number(amount))}</bdi>{' '}{t('app.of_the_full_price_stays_ba3216')}</p>
           )}
         </div>
       </FormDialog>
 
       <FormDialog
         open={refundFormOpen}
-        title="Refund payment"
+        title={t('app.refund_payment_e88528')}
         description={
           refunding
-            ? `${refundMember} — receipt ${refunding.receiptNumber}, paid ${formatMoney(refunding.amount)} ` +
-              `by ${methodLabel(refunding.method)} on ${formatDate(refunding.paidAt)}. ` +
-              `${formatMoney(refundable)} is still refundable.`
+            ? `${t('app.receipt_paid_222912', { v0: refundMember, v1: refunding.receiptNumber, v2: formatMoney(refunding.amount) })} ` +
+              `${t('app.by_on_71d93b', { v0: methodLabel(refunding.method, t), v1: formatDate(refunding.paidAt) })} ` +
+              t('app.is_still_refundable_d955ac', { v0: formatMoney(refundable) })
             : undefined
         }
-        submitLabel="Review refund"
-        pendingLabel="Checking…"
+        submitLabel={t('app.review_refund_e29500')}
+        pendingLabel={t('app.checking_cbe701')}
         onClose={() => setRefundFormOpen(false)}
         onSubmit={reviewRefund}
       >
-        <Field label="Refund amount (EGP)" hint="Leave the full amount for a full refund, or enter less for a partial one.">
+        <Field label={t('app.refund_amount_egp_fa561e')} hint={t('app.leave_the_full_amount_for_9ad7e0')}>
           <Input
             type="number"
             min={0}
@@ -364,51 +365,50 @@ export default function PaymentsPage() {
             onChange={(e) => setRefundAmount(e.target.value)}
           />
         </Field>
-        <Field label="Reason">
+        <Field label={t('app.reason_fffcb4')}>
           <Textarea
             required
             value={refundReason}
             onChange={(e) => setRefundReason(e.target.value)}
-            placeholder="e.g. Member cancelled before starting, paid twice by mistake…"
+            placeholder={t('app.e_g_member_cancelled_before_c8194a')}
           />
         </Field>
       </FormDialog>
 
       <FormDialog
         open={refundConfirmOpen}
-        title="Check before refunding"
-        description="The refund is saved as its own record — the original payment is not edited or deleted."
-        submitLabel="Save refund"
-        pendingLabel="Saving…"
+        title={t('app.check_before_refunding_e28c5c')}
+        description={t('app.the_refund_is_saved_as_0b30ed')}
+        submitLabel={t('app.save_refund_bc92cb')}
+        pendingLabel={t('app.saving_eedf6b')}
         destructive
         onClose={closeRefundConfirm}
         onSubmit={saveRefund}
       >
         <div className="grid gap-2 rounded-lg bg-background p-4 text-sm">
-          <SummaryRow label="Member" value={refundMember} />
-          <SummaryRow label="Receipt" value={refunding?.receiptNumber ?? ''} />
-          <SummaryRow label="Reason" value={refundReason.trim()} />
-          <SummaryRow label="Refund" value={formatMoney(Number(refundAmount))} strong />
+          <SummaryRow label={t('app.member_858ba4')} value={refundMember} />
+          <SummaryRow label={t('app.receipt_d6d7c5')} value={refunding?.receiptNumber ?? ''} />
+          <SummaryRow label={t('app.reason_fffcb4')} value={refundReason.trim()} />
+          <SummaryRow label={t('app.refund_76f0ed')} value={formatMoney(Number(refundAmount))} strong />
           {refunding && Number(refundAmount) < refundable && (
             <p className="text-muted">
-              Partial refund — {formatMoney(refundable - Number(refundAmount))} stays refundable on this payment.
-            </p>
+              {t('app.partial_refund_e98d6f')}{' '}<bdi dir="ltr">{formatMoney(refundable - Number(refundAmount))}</bdi>{' '}{t('app.stays_refundable_on_this_payment_17b454')}</p>
           )}
         </div>
       </FormDialog>
 
       <FormDialog
         open={Boolean(receipt)}
-        title={receipt?.gymName ?? 'Receipt'}
-        description={receiptPayment ? `Receipt ${receiptPayment.receiptNumber}` : undefined}
-        submitLabel="Done"
+        title={receipt?.gymName ?? t('app.receipt_d6d7c5')}
+        description={receiptPayment ? t('app.receipt_f9bf51', { v0: receiptPayment.receiptNumber }) : undefined}
+        submitLabel={t('app.done_f92965')}
         onClose={() => setReceipt(null)}
         onSubmit={async () => {}}
       >
         {receiptPayment && (
           <div className="grid gap-2 rounded-lg bg-background p-4 text-sm">
             <SummaryRow
-              label="Member"
+              label={t('app.member_858ba4')}
               value={
                 receiptPayment.membership?.member.name ||
                 receiptPayment.ptEnrollment?.member.name ||
@@ -416,27 +416,27 @@ export default function PaymentsPage() {
               }
             />
             <SummaryRow
-              label="For"
+              label={t('app.for_39e61d')}
               value={
                 receiptPayment.membership
-                  ? `${receiptPayment.membership.plan.name} membership`
+                  ? t('app.membership_d9e1bb', { v0: dataName(t, receiptPayment.membership.plan.name) })
                   : receiptPayment.ptEnrollment
-                    ? `${receiptPayment.ptEnrollment.package.name} with ${receiptPayment.ptEnrollment.trainer.user.name}`
+                    ? t('app.with_fd6f1c', { v0: dataName(t, receiptPayment.ptEnrollment.package.name), v1: receiptPayment.ptEnrollment.trainer.user.name })
                     : '—'
               }
             />
-            <SummaryRow label="Method" value={methodLabel(receiptPayment.method)} />
-            <SummaryRow label="Paid" value={formatDateTime(receiptPayment.paidAt)} />
-            <SummaryRow label="Amount" value={formatMoney(receiptPayment.amount)} strong />
+            <SummaryRow label={t('app.method_4c3880')} value={methodLabel(receiptPayment.method, t)} />
+            <SummaryRow label={t('app.paid_e0010a')} value={formatDateTime(receiptPayment.paidAt)} />
+            <SummaryRow label={t('app.amount_b2f406')} value={formatMoney(receiptPayment.amount)} strong />
             {receiptRefunds.map((r) => (
               <SummaryRow
                 key={r.id}
-                label={`Refund ${formatDate(r.createdAt)} — ${r.reason}`}
+                label={t('app.refund_6628ed', { v0: formatDate(r.createdAt), v1: r.reason })}
                 value={`− ${formatMoney(r.amount)}`}
               />
             ))}
             {receiptRefunded > 0 && (
-              <SummaryRow label="Net" value={formatMoney(Number(receiptPayment.amount) - receiptRefunded)} strong />
+              <SummaryRow label={t('app.net_5012af')} value={formatMoney(Number(receiptPayment.amount) - receiptRefunded)} strong />
             )}
           </div>
         )}

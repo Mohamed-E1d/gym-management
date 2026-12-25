@@ -7,10 +7,12 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatMoney } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
 
 type Revenue = { gross: string; refunds: string; net: string; outstanding: string; payments: number };
 
 export default function ReportsPage() {
+  const { t } = useLocale();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [period, setPeriod] = useState<{ from: string; to: string } | null>(null);
@@ -29,11 +31,11 @@ export default function ReportsPage() {
   function applyPeriod() {
     setPeriodError('');
     if (!from && !to) {
-      setPeriodError('Pick at least a start or an end date, or clear the filter to see everything.');
+      setPeriodError(t('app.pick_at_least_a_start_d42df5'));
       return;
     }
     if (from && to && from > to) {
-      setPeriodError('The start date is after the end date. Swap them and try again.');
+      setPeriodError(t('app.the_start_date_is_after_de8504'));
       return;
     }
     setPeriod({ from, to });
@@ -47,39 +49,36 @@ export default function ReportsPage() {
   }
 
   const periodLabel = period
-    ? `Showing ${period.from ? `from ${formatDate(period.from)}` : 'from the beginning'}${
-        period.to ? ` to ${formatDate(period.to)}` : ' up to today'
-      }.`
-    : 'Showing everything so far. Pick a period to narrow it down.';
+    ? t('app.showing_f52b01', { v0: period.from ? t('app.from_de69e5', { v0: formatDate(period.from) }) : t('app.from_the_beginning_2b3818'), v1: period.to ? ` ${t('app.to_c6b253', { v0: formatDate(period.to) })}` : ` ${t('app.up_to_today_896587')}` })
+    : t('app.showing_everything_so_far_pick_86b08b');
 
   return (
     <section>
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold">Reports</h1>
+          <h1 className="text-2xl font-extrabold">{t('app.reports_c91c7b')}</h1>
           <p className="text-muted">{periodLabel}</p>
         </div>
         <a href="/api/v1/admin/reports/export.csv" className="ms-auto">
-          <Button variant="outline">Export payments CSV</Button>
+          <Button variant="outline">{t('app.export_payments_csv_870506')}</Button>
         </a>
       </div>
 
       <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-surface p-4">
         <div className="min-w-40 flex-1">
-          <Field label="From">
+          <Field label={t('app.from_5da618')}>
             <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
         </div>
         <div className="min-w-40 flex-1">
-          <Field label="To">
+          <Field label={t('app.to_e12167')}>
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </Field>
         </div>
-        <Button onClick={applyPeriod}>Apply</Button>
+        <Button onClick={applyPeriod}>{t('app.apply_9639e3')}</Button>
         {period && (
           <Button variant="outline" onClick={clearPeriod}>
-            Clear
-          </Button>
+            {t('app.clear_dc30bc')}</Button>
         )}
       </div>
       {periodError && (
@@ -97,16 +96,13 @@ export default function ReportsPage() {
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard label="Gross revenue" value={formatMoney(data.data.gross)} />
-            <KpiCard label="Refunds" value={formatMoney(data.data.refunds)} />
-            <KpiCard label="Net revenue" value={formatMoney(data.data.net)} />
-            <KpiCard label="Outstanding" value={formatMoney(data.data.outstanding)} />
+            <KpiCard label={t('app.gross_revenue_b0ea4a')} value={<bdi dir="ltr">{formatMoney(data.data.gross)}</bdi>} />
+            <KpiCard label={t('app.refunds_53beb2')} value={<bdi dir="ltr">{formatMoney(data.data.refunds)}</bdi>} />
+            <KpiCard label={t('app.net_revenue_fcff0c')} value={<bdi dir="ltr">{formatMoney(data.data.net)}</bdi>} />
+            <KpiCard label={t('app.outstanding_a860ed')} value={<bdi dir="ltr">{formatMoney(data.data.outstanding)}</bdi>} />
           </div>
           <p className="mt-4 text-sm text-muted">
-            Based on {data.data.payments} {data.data.payments === 1 ? 'payment' : 'payments'} in
-            this period. Outstanding is what members still owe on pending memberships, so it
-            doesn’t change with the dates.
-          </p>
+            {t('app.based_on_3e61af')}{' '}{data.data.payments} {data.data.payments === 1 ? t('app.payment_f83c2a') : t('app.payments_84d5ea')} {' '}{t('app.in_this_period_outstanding_is_cf53a2')}</p>
         </>
       )}
     </section>

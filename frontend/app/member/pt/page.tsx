@@ -12,15 +12,18 @@ import { SlotPicker } from '@/components/slot-picker';
 import { useRouter } from 'next/navigation';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
+import { isolate, dataName } from '@/components/display';
 
 const POLICY =
-  'Cancellation policy: cancel more than 12 hours before your session and the session goes back to your package. Cancel within 12 hours and it counts as used.';
+  'app.cancellation_policy_cancel_more_than_f8270c';
 
 function hoursUntil(startAt: string) {
   return (new Date(startAt).getTime() - Date.now()) / 3_600_000;
 }
 
 export default function MemberPtPage() {
+  const { t } = useLocale();
   const router = useRouter();
   const enrollments = useApi<{ data: any[] }>('/api/v1/member/pt');
   const trainers = useApi<{ data: { trainers: any[]; packages: any[] } }>('/api/v1/member/pt/trainers');
@@ -75,15 +78,15 @@ export default function MemberPtPage() {
   }
 
   async function submitRequest() {
-    if (!trainerId) throw new Error('Pick a coach first.');
-    if (!packageId) throw new Error('Pick a package first.');
+    if (!trainerId) throw new Error(t('app.pick_a_coach_first_bca226'));
+    if (!packageId) throw new Error(t('app.pick_a_package_first_0e2ff1'));
     const res = await api<any>('/api/v1/member/pt/request', {
       method: 'POST',
       body: JSON.stringify({ trainerId, packageId }),
     });
     const ptEnrollmentId = res.data?.id ?? res.id;
     if (ptEnrollmentId) { router.push(await startCheckout({ ptEnrollmentId })); return; }
-    setNotice('Package requested. Pay for it from this page and your sessions will be ready to book.');
+    setNotice(t('app.package_requested_pay_for_it_9e172f'));
     await reloadAll();
   }
 
@@ -95,14 +98,14 @@ export default function MemberPtPage() {
   }
 
   async function submitBook() {
-    if (!enrollmentId) throw new Error('Pick the package you want to book from.');
-    if (!bookAt) throw new Error('Pick one of the available times.');
-    if (new Date(bookAt) <= new Date()) throw new Error('That time has already passed. Pick a time ahead.');
+    if (!enrollmentId) throw new Error(t('app.pick_the_package_you_want_69c682'));
+    if (!bookAt) throw new Error(t('app.pick_one_of_the_available_0f3dbd'));
+    if (new Date(bookAt) <= new Date()) throw new Error(t('app.that_time_has_already_passed_adb4e5'));
     await api('/api/v1/member/pt/sessions', {
       method: 'POST',
       body: JSON.stringify({ enrollmentId, startAt: new Date(bookAt).toISOString() }),
     });
-    setNotice(`Session booked for ${formatDateTime(bookAt)}. See you there.`);
+    setNotice(t('app.session_booked_for_see_you_74ccd8', { v0: formatDateTime(bookAt) }));
     await reloadAll();
   }
 
@@ -115,8 +118,8 @@ export default function MemberPtPage() {
     });
     setNotice(
       late
-        ? 'Session cancelled. Because it was within 12 hours, it counts as used.'
-        : 'Session cancelled and put back on your package.',
+        ? t('app.session_cancelled_because_it_was_9154f7')
+        : t('app.session_cancelled_and_put_back_11cd66'),
     );
     setCancelTarget(null);
     await reloadAll();
@@ -124,13 +127,13 @@ export default function MemberPtPage() {
 
   async function submitReschedule() {
     if (!rescheduleTarget) return;
-    if (!rescheduleAt) throw new Error('Pick one of the available times.');
-    if (new Date(rescheduleAt) <= new Date()) throw new Error('That time has already passed. Pick a time ahead.');
+    if (!rescheduleAt) throw new Error(t('app.pick_one_of_the_available_0f3dbd'));
+    if (new Date(rescheduleAt) <= new Date()) throw new Error(t('app.that_time_has_already_passed_adb4e5'));
     await api(`/api/v1/member/pt/sessions/${rescheduleTarget.id}/reschedule`, {
       method: 'POST',
       body: JSON.stringify({ startAt: new Date(rescheduleAt).toISOString() }),
     });
-    setNotice(`Session moved to ${formatDateTime(rescheduleAt)}.`);
+    setNotice(t('app.session_moved_to_ad95d9', { v0: formatDateTime(rescheduleAt) }));
     setRescheduleTarget(null);
     await reloadAll();
   }
@@ -143,7 +146,7 @@ export default function MemberPtPage() {
       >
         <div className="min-w-0">
           <p className="font-semibold">{session.trainer.user.name}</p>
-          <p className="text-sm text-muted">{formatDateTime(session.startAt)}</p>
+          <p className="text-sm text-muted"><bdi dir="ltr">{formatDateTime(session.startAt)}</bdi></p>
         </div>
         <div className="ms-auto flex flex-wrap items-center gap-2">
           <StatusBadge status={session.status} />
@@ -156,8 +159,7 @@ export default function MemberPtPage() {
                   setRescheduleTarget(session);
                 }}
               >
-                Reschedule
-              </SmallButton>
+                {t('app.reschedule_4d71f6')}</SmallButton>
               <SmallButton
                 variant="destructive"
                 onClick={() => {
@@ -166,8 +168,7 @@ export default function MemberPtPage() {
                   setCancelTarget(session);
                 }}
               >
-                Cancel
-              </SmallButton>
+                {t('app.cancel_ea4788')}</SmallButton>
             </RowActions>
           )}
         </div>
@@ -179,23 +180,21 @@ export default function MemberPtPage() {
     <section>
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold">My personal training</h1>
-          <p className="text-muted">Your packages, remaining sessions and upcoming bookings.</p>
+          <h1 className="text-2xl font-extrabold">{t('app.my_personal_training_5663a9')}</h1>
+          <p className="text-muted">{t('app.your_packages_remaining_sessions_and_66aa23')}</p>
         </div>
         <div className="ms-auto flex flex-wrap gap-2">
           <Button variant="outline" onClick={openRequest} disabled={trainerOptions.length === 0}>
-            Request a package
-          </Button>
+            {t('app.request_a_package_c5af9e')}</Button>
           <Button onClick={() => openBook()} disabled={bookable.length === 0}>
-            Book a session
-          </Button>
+            {t('app.book_a_session_c6aaeb')}</Button>
         </div>
       </div>
 
       <Notice>{notice}</Notice>
 
       {rows.length === 0 ? (
-        <EmptyState text="No PT package yet. Request one with a coach to get started." />
+        <EmptyState text={t('app.no_pt_package_yet_request_83db4c')} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {rows.map((row) => (
@@ -203,30 +202,28 @@ export default function MemberPtPage() {
               <div className="flex items-start gap-3">
                 <div>
                   <h2 className="font-bold">{row.trainer.user.name}</h2>
-                  <p className="text-sm text-muted">{row.package.name}</p>
+                  <p className="text-sm text-muted">{dataName(t, row.package.name)}</p>
                 </div>
                 <span className="ms-auto">
                   <StatusBadge status={row.status} />
                 </span>
               </div>
               <p className="text-sm">
-                <strong>{row.remainingSessions}</strong> of {row.purchasedSessions} sessions left ·
-                valid until {formatDate(row.endsAt)}
+                <strong>{row.remainingSessions}</strong> {' '}{t('app.of_8bf885')}{' '}{row.purchasedSessions} {' '}{t('app.sessions_left_valid_until_d3ae91')}{' '}<bdi dir="ltr">{formatDate(row.endsAt)}</bdi>
               </p>
               {row.status === 'PENDING_PAYMENT' && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <p className="text-sm font-semibold text-warning-text">Waiting for payment.</p>
+                  <p className="text-sm font-semibold text-warning-text">{t('app.waiting_for_payment_0098f1')}</p>
                   <SmallButton variant="primary" onClick={async () => {
                     try { router.push(await startCheckout({ ptEnrollmentId: row.id })); }
-                    catch (err) { setNotice(err instanceof Error ? err.message : 'Could not start the payment.'); }
-                  }}>Pay online</SmallButton>
+                    catch (err) { setNotice(err instanceof Error ? err.message : t('app.could_not_start_the_payment_3ade5b')); }
+                  }}>{t('app.pay_online_675039')}</SmallButton>
                 </div>
               )}
               {bookable.some((b) => b.id === row.id) && (
                 <div>
                   <SmallButton variant="primary" onClick={() => openBook(row)}>
-                    Book a session
-                  </SmallButton>
+                    {t('app.book_a_session_c6aaeb')}</SmallButton>
                 </div>
               )}
             </Card>
@@ -234,97 +231,93 @@ export default function MemberPtPage() {
         </div>
       )}
 
-      <h2 className="mb-3 mt-8 text-xl font-extrabold">Upcoming sessions</h2>
+      <h2 className="mb-3 mt-8 text-xl font-extrabold">{t('app.upcoming_sessions_efb582')}</h2>
       {upcoming.length === 0 ? (
-        <EmptyState text="Nothing booked yet." />
+        <EmptyState text={t('app.nothing_booked_yet_56df8b')} />
       ) : (
         <div className="grid gap-3">{upcoming.map((s) => sessionRow(s, true))}</div>
       )}
-      <p className="mt-3 text-sm text-muted">{POLICY}</p>
+      <p className="mt-3 text-sm text-muted">{t(POLICY)}</p>
 
       {past.length > 0 && (
         <>
-          <h2 className="mb-3 mt-8 text-xl font-extrabold">Session history</h2>
+          <h2 className="mb-3 mt-8 text-xl font-extrabold">{t('app.session_history_b5edea')}</h2>
           <div className="grid gap-3">{past.map((s) => sessionRow(s, false))}</div>
         </>
       )}
 
       <FormDialog
         open={requestOpen}
-        title="Request a PT package"
-        description="Choose your coach and how many sessions you want, then pay online."
-        submitLabel="Continue to payment"
-        pendingLabel="Sending…"
+        title={t('app.request_a_pt_package_c64ca8')}
+        description={t('app.choose_your_coach_and_how_dd4e0a')}
+        submitLabel={t('app.continue_to_payment_610f30')}
+        pendingLabel={t('app.sending_4d01e8')}
         onClose={() => setRequestOpen(false)}
         onSubmit={submitRequest}
       >
-        <Field label="Coach">
+        <Field label={t('app.coach_a8cbab')}>
           <Select value={trainerId} onChange={(e) => setTrainerId(e.target.value)} required>
-            <option value="">Choose a coach</option>
+            <option value="">{t('app.choose_a_coach_505964')}</option>
             {trainerOptions.map((trainer) => (
               <option key={trainer.userId} value={trainer.userId}>
                 {trainer.user.name}
-                {trainer.specialization ? ` — ${trainer.specialization}` : ''} —{' '}
-                {formatMoney(trainer.sessionPrice)} / session
-              </option>
+                {trainer.specialization ? ` — ${dataName(t, trainer.specialization)}` : ''} —{' '}
+                {isolate(formatMoney(trainer.sessionPrice))} {' '}{t('app.session_303dd5')}</option>
             ))}
           </Select>
         </Field>
-        <Field label="Package">
+        <Field label={t('app.package_209802')}>
           <Select value={packageId} onChange={(e) => setPackageId(e.target.value)} required>
-            <option value="">Choose a package</option>
+            <option value="">{t('app.choose_a_package_29d589')}</option>
             {packageOptions.map((pkg) => (
               <option key={pkg.id} value={pkg.id}>
-                {pkg.name} — {pkg.sessionCount} sessions, valid {pkg.validityDays} days
-                {Number(pkg.discountPercent) > 0 ? `, save ${Number(pkg.discountPercent)}%` : ''}
+                {dataName(t, pkg.name)} — {pkg.sessionCount} {' '}{t('app.sessions_valid_9ac4a0')}{' '}{pkg.validityDays} {' '}{t('app.days_44fdec')}{Number(pkg.discountPercent) > 0 ? t('app.save_b4d4ef', { v0: Number(pkg.discountPercent) }) : ''}
               </option>
             ))}
           </Select>
         </Field>
         {packageTotal !== null && chosenPackage && (
           <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">
-            Total comes to <strong className="text-foreground">{formatMoney(packageTotal)}</strong>{' '}
-            for {chosenPackage.sessionCount} sessions. The next step is the payment screen.
-          </p>
+            {t('app.total_comes_to_c14847')}{' '}<strong className="text-foreground"><bdi dir="ltr">{formatMoney(packageTotal)}</bdi></strong>{' '}
+            {t('app.for_d55669')}{' '}{chosenPackage.sessionCount} {' '}{t('app.sessions_the_next_step_is_c58232')}</p>
         )}
       </FormDialog>
 
       <FormDialog
         open={bookOpen}
-        title="Book a session"
-        description="These are the times your coach is actually free."
-        submitLabel="Book session"
-        pendingLabel="Booking…"
+        title={t('app.book_a_session_c6aaeb')}
+        description={t('app.these_are_the_times_your_5ebe23')}
+        submitLabel={t('app.book_session_b0c066')}
+        pendingLabel={t('app.booking_c17cc5')}
         onClose={() => setBookOpen(false)}
         onSubmit={submitBook}
       >
-        <Field label="Package">
+        <Field label={t('app.package_209802')}>
           <Select value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} required>
-            <option value="">Choose a package</option>
+            <option value="">{t('app.choose_a_package_29d589')}</option>
             {bookable.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.trainer.user.name} — {row.package.name} ({row.remainingSessions} left)
-              </option>
+                {row.trainer.user.name} — {dataName(t, row.package.name)} ({row.remainingSessions} {' '}{t('app.left_2aeb4a')}</option>
             ))}
           </Select>
         </Field>
         {chosenEnrollment && (
-          <p className="text-sm text-muted">{chosenEnrollment.remainingSessions} sessions left, package valid until {formatDate(chosenEnrollment.endsAt)}.</p>
+          <p className="text-sm text-muted">{chosenEnrollment.remainingSessions} {' '}{t('app.sessions_left_package_valid_until_82b7a5')}{' '}<bdi dir="ltr">{formatDate(chosenEnrollment.endsAt)}</bdi>.</p>
         )}
         <SlotPicker trainerId={chosenEnrollment?.trainerId ?? chosenEnrollment?.trainer?.userId ?? chosenEnrollment?.trainer?.id ?? ''} value={bookAt} onChange={setBookAt} />
-        <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">{POLICY}</p>
+        <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">{t(POLICY)}</p>
       </FormDialog>
 
       <FormDialog
         open={cancelTarget !== null}
-        title="Cancel this session?"
+        title={t('app.cancel_this_session_0c9f9f')}
         description={
           cancelTarget
             ? `${cancelTarget.trainer.user.name} · ${formatDateTime(cancelTarget.startAt)}`
             : undefined
         }
-        submitLabel="Cancel session"
-        pendingLabel="Cancelling…"
+        submitLabel={t('app.cancel_session_011899')}
+        pendingLabel={t('app.cancelling_9bdc91')}
         destructive
         onClose={() => setCancelTarget(null)}
         onSubmit={submitCancel}
@@ -338,40 +331,38 @@ export default function MemberPtPage() {
             }`}
           >
             {hoursUntil(cancelTarget.startAt) <= 12
-              ? 'Heads up: this session starts in less than 12 hours, so cancelling now counts it as used and it won’t go back to your package.'
-              : 'You’re cancelling more than 12 hours ahead, so this session goes back to your package.'}
+              ? t('app.heads_up_this_session_starts_bed987')
+              : t('app.you_re_cancelling_more_than_aa13c9')}
           </p>
         )}
-        <Field label="Reason (optional)">
+        <Field label={t('app.reason_optional_170556')}>
           <Textarea
             value={cancelReason}
             onChange={(e) => setCancelReason(e.target.value)}
-            placeholder="Anything your coach should know?"
+            placeholder={t('app.anything_your_coach_should_know_b41308')}
           />
         </Field>
       </FormDialog>
 
       <FormDialog
         open={rescheduleTarget !== null}
-        title="Reschedule session"
+        title={t('app.reschedule_session_f96005')}
         description={
           rescheduleTarget
-            ? `Currently ${formatDateTime(rescheduleTarget.startAt)} with ${rescheduleTarget.trainer.user.name}.`
+            ? t('app.currently_with_bd64bd', { v0: formatDateTime(rescheduleTarget.startAt), v1: rescheduleTarget.trainer.user.name })
             : undefined
         }
-        submitLabel="Move session"
-        pendingLabel="Moving…"
+        submitLabel={t('app.move_session_ab1a46')}
+        pendingLabel={t('app.moving_814483')}
         onClose={() => setRescheduleTarget(null)}
         onSubmit={submitReschedule}
       >
         <SlotPicker trainerId={rescheduleTarget?.trainerId ?? rescheduleTarget?.trainer?.userId ?? rescheduleTarget?.trainer?.id ?? ''} value={rescheduleAt} onChange={setRescheduleAt} />
         {rescheduleTarget && hoursUntil(rescheduleTarget.startAt) <= 12 ? (
           <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
-            Heads up: the current session starts in less than 12 hours, so moving it counts the
-            original session as used, and the new booking uses another session from your package.
-          </p>
+            {t('app.heads_up_the_current_session_ea7aca')}</p>
         ) : (
-          <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">{POLICY}</p>
+          <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">{t(POLICY)}</p>
         )}
       </FormDialog>
     </section>

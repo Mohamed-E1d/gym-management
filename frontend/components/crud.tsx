@@ -14,6 +14,8 @@ import { X } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input, Label } from './ui/input';
 import { cn } from '@/lib/utils';
+import { useLocale } from '@/lib/i18n';
+import { errorText } from './display';
 
 // Shared create/edit dialog for dashboard screens. It keeps the same
 // IRON HOUSE tokens as the rest of the dashboard, traps the interaction
@@ -24,7 +26,7 @@ export function FormDialog({
   title,
   description,
   submitLabel,
-  pendingLabel = 'Saving…',
+  pendingLabel,
   destructive = false,
   onClose,
   onSubmit,
@@ -40,6 +42,7 @@ export function FormDialog({
   onSubmit: () => Promise<void>;
   children: ReactNode;
 }) {
+  const { locale, t } = useLocale();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
@@ -73,7 +76,7 @@ export function FormDialog({
       await onSubmit();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+      setError(err instanceof Error ? err.message : t('app.something_went_wrong_try_again_31a5bc'));
     } finally {
       setPending(false);
     }
@@ -104,7 +107,7 @@ export function FormDialog({
           <button
             type="button"
             data-close
-            aria-label="Close"
+            aria-label={t('app.close_d3d2e6')}
             onClick={onClose}
             disabled={pending}
             className="ms-auto grid min-h-11 min-w-11 place-items-center rounded-lg text-muted hover:bg-background hover:text-foreground"
@@ -116,15 +119,14 @@ export function FormDialog({
           {children}
           {error && (
             <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">
-              {error}
+              {errorText(t, locale, error)}
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2 pt-1">
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Cancel
-            </Button>
+              {t('app.cancel_ea4788')}</Button>
             <Button type="submit" variant={destructive ? 'destructive' : 'primary'} disabled={pending}>
-              {pending ? pendingLabel : submitLabel}
+              {pending ? (pendingLabel ?? t('app.saving_eedf6b')) : submitLabel}
             </Button>
           </div>
         </form>
@@ -198,10 +200,11 @@ export function Checkbox({
 }
 
 export function Notice({ children }: { children: ReactNode }) {
+  const { locale, t } = useLocale();
   if (!children) return null;
   return (
     <p role="status" className="mb-4 rounded-lg bg-success/10 px-3 py-2 text-sm font-semibold text-success-text">
-      {children}
+      {typeof children === 'string' ? errorText(t, locale, children) : children}
     </p>
   );
 }
