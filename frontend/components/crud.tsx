@@ -47,6 +47,14 @@ export function FormDialog({
   const [error, setError] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // onClose/pending بيتغيروا مع كل render (الأب بيبني onClose جديدة مع كل حرف
+  // بيتكتب)، فلو دخلوا deps الـeffect هيشتغل مع كل ضغطة: الـcleanup يرجّع
+  // الفوكس لبره وبعدين يركّز أول فيلد، فالكتابة تقفز للفيلد اللي فوق.
+  // بنقراهم من refs والـeffect بيشتغل بس لما الديالوج يفتح/يقفل.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
 
   useEffect(() => {
     if (!open) return;
@@ -57,14 +65,14 @@ export function FormDialog({
     );
     first?.focus();
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !pending) onClose();
+      if (event.key === 'Escape' && !pendingRef.current) onCloseRef.current();
     }
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose, pending]);
+  }, [open]);
 
   if (!open) return null;
 
