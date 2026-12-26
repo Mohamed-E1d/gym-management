@@ -22,7 +22,10 @@ export default function HomePage() {
             className="absolute inset-0 h-full w-full object-cover object-[62%_18%] [filter:saturate(1.15)_contrast(1.08)]" />
           <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,6,8,.94)_8%,rgba(5,6,8,.62)_46%,rgba(5,6,8,.12)_78%),linear-gradient(0deg,rgba(5,6,8,.92),transparent_42%)] rtl:bg-[linear-gradient(270deg,rgba(5,6,8,.94)_8%,rgba(5,6,8,.62)_46%,rgba(5,6,8,.12)_78%),linear-gradient(0deg,rgba(5,6,8,.92),transparent_42%)]" />
 
-          <div className="relative px-5 pb-16 pt-28 sm:px-8 lg:min-h-[800px] lg:px-14 lg:pb-0 lg:pt-[118px]">
+          {/* كروت الأسعار في التدفق الطبيعي بعد الزرارين مش absolute فوق الهيرو:
+              الموضع المطلق كان بيركب فوق الفقرة والزرار على الديسكتوب الواسع
+              لما العنوان العربي يطول. الـpb بيحجز مكان شريط الماركي تحت. */}
+          <div className="relative px-5 pb-16 pt-28 sm:px-8 lg:min-h-[800px] lg:px-14 lg:pb-28 lg:pt-[118px]">
             <div className="fade-up max-w-[760px]">
               <p className="hero-kicker text-[13px] font-black uppercase tracking-[3px] text-[#ffb27a]">{t('home.heroKicker')}</p>
               <h1 className="cond hero-title my-3.5 text-[52px] font-black uppercase leading-[.92] tracking-[-1px] sm:text-[64px] lg:text-[74px]">
@@ -46,7 +49,7 @@ export default function HomePage() {
               <NextClassCard />
             </div>
 
-            <div id="plans" className="fade-up mt-10 scroll-mt-24 lg:absolute lg:inset-x-14 lg:bottom-16 lg:mt-0" style={{ animationDelay: '300ms' }}>
+            <div id="plans" className="fade-up mt-10 scroll-mt-24 lg:mt-16" style={{ animationDelay: '300ms' }}>
               <HeroPlans />
             </div>
           </div>

@@ -13,9 +13,10 @@ import { api, startCheckout } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
+import { planTitle } from '@/components/public-labels';
 
 function SignupForm() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const router = useRouter();
   const params = useSearchParams();
   const plans = useApi<{ data: any[] }>('/api/v1/public/plans');
@@ -78,7 +79,7 @@ function SignupForm() {
                   {plans.data.data.map((plan) => (
                     <label key={plan.id} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border p-4 ${planId === plan.id ? 'border-primary bg-primary/5' : 'border-border'}`}>
                       <input type="radio" name="plan" className="size-5 accent-[var(--primary)]" checked={planId === plan.id} onChange={() => setPlanId(plan.id)} />
-                      <span className="font-bold">{plan.name}</span>
+                      <span className="font-bold">{planTitle(plan, t, locale)}</span>
                       <span className="text-muted">{plan.durationDays} {t('common.days')}</span>
                       <span className="ms-auto font-extrabold tabular-nums">{formatMoney(plan.price)}</span>
                     </label>

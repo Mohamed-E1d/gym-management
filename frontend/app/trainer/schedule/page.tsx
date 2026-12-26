@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
+import { DateField } from '@/components/date-field';
 
 type Action = 'complete' | 'no-show' | 'request-cancel';
 
@@ -117,12 +118,12 @@ export default function TrainerSchedulePage() {
       <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-surface p-4">
         <div className="min-w-40 flex-1">
           <Field label={t('app.from_5da618')}>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <DateField value={from} onChange={setFrom} />
           </Field>
         </div>
         <div className="min-w-40 flex-1">
           <Field label={t('app.to_e12167')}>
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <DateField value={to} onChange={setTo} />
           </Field>
         </div>
         <Button onClick={applyRange}>{t('app.show_498f79')}</Button>

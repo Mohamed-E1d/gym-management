@@ -57,6 +57,13 @@ export function dataName(t: Translate, name: string | null | undefined): string 
     const when = t(`data.${timed[1].toLowerCase()}`);
     return rest === timed[2] ? trimmed : `${rest} ${when}`;
   }
+  // أسماء مركبة بشرطة زي «Family — 1 Month» و«PT Starter — 4 sessions»:
+  // كل جزء يترجم لوحده (الجزء العددي بيعدي على قاعدة العدد فوق).
+  const segments = trimmed.split(/\s*[—–]\s*/);
+  if (segments.length > 1) {
+    const translated = segments.map((segment) => dataName(t, segment));
+    if (translated.some((segment, i) => segment !== segments[i])) return translated.join(' — ');
+  }
   const words = trimmed.split(/\s+/);
   if (words.length > 1) {
     const translated = words.map((word) => {
@@ -73,6 +80,7 @@ export function dataName(t: Translate, name: string | null | undefined): string 
 // وأسماء الخطط/الباقات في الوضع العربي، وأي تاريخ ISO جوه النص يتعرض
 // DD/MM/YYYY في اللغتين. الأسماء غير المعروفة (مكتوبة يدويًا) تفضل زي ما هي.
 const STATEMENT_PHRASES: [RegExp, string][] = [
+  [/\bmembership renewal\b/gi, 'تجديد اشتراك'],
   [/\bmembership plan\b/gi, 'خطة اشتراك'],
   [/\bpersonal training package\b/gi, 'باقة تدريب خاص'],
   [/\bpt package\b/gi, 'باقة تدريب خاص'],

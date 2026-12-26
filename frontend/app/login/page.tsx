@@ -10,12 +10,10 @@ import { Card } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
 import { PublicNav } from '@/components/public-nav';
 
-const DEMO_EMAILS = ['admin@ironhouse.local', 'trainer@ironhouse.local', 'member@ironhouse.local'];
-
 export default function LoginPage() {
   const { t } = useLocale();
   const router = useRouter();
-  const [email, setEmail] = useState('admin@ironhouse.local');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -71,14 +69,6 @@ export default function LoginPage() {
             <Link href="/signup" className="inline-flex min-h-11 items-center font-semibold text-primary-text">
               {t('auth.noAccount')} {t('auth.createAccount')}
             </Link>
-          </p>
-          <p className="mt-4 rounded-lg bg-background p-3 text-sm text-muted">
-            {t('auth.demoAccounts')} <strong><bdi dir="ltr">Demo123!</bdi></strong>
-            <span className="mt-1 block">
-              {DEMO_EMAILS.map((demo, i) => (
-                <span key={demo}>{i > 0 && ' · '}<bdi dir="ltr">{demo}</bdi></span>
-              ))}
-            </span>
           </p>
         </Card>
       </main>

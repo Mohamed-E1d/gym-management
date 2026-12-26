@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/format';
-import { Input, Label } from './ui/input';
+import { Label } from './ui/input';
+import { DateField } from './date-field';
 import { cn } from '@/lib/utils';
 import { useLocale } from '@/lib/i18n';
 import { dashError, useTxt } from './dashboard-shared';
@@ -67,8 +68,8 @@ export function SlotPicker({ trainerId, value, onChange }: {
     <div className="grid gap-3">
       <div>
         <Label htmlFor="slot-date">{t('app.day_03727a')}</Label>
-        <Input id="slot-date" type="date" min={todayPlus(0)} value={date}
-          onChange={(e) => { setDate(e.target.value); onChange(''); }} />
+        <DateField id="slot-date" min={todayPlus(0)} value={date}
+          onChange={(iso) => { setDate(iso); onChange(''); }} />
       </div>
       {!trainerId ? (
         <p className="text-sm text-muted">

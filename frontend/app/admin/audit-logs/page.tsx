@@ -4,7 +4,8 @@
 import { ListPage } from '@/components/list-page';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
-import { enumText, isolate, type Translate } from '@/components/display';
+import { dataName, enumText, isolate, statementText, type Translate } from '@/components/display';
+import type { Locale } from '@/lib/i18n';
 
 function enumKey(value: unknown): string {
   return String(value ?? '')
@@ -13,8 +14,8 @@ function enumKey(value: unknown): string {
     .toUpperCase();
 }
 
-function detailsText(r: any, t: Translate): string {
-  const d = r.details ?? r.metadata ?? r.changes ?? r.payload;
+function detailsText(r: any, t: Translate, locale: Locale): string {
+  const d = r.after ?? r.details ?? r.metadata ?? r.changes ?? r.payload;
   if (!d) return '—';
   if (typeof d === 'string') return d;
   const entries = Object.entries(d).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object');
@@ -23,20 +24,25 @@ function detailsText(r: any, t: Translate): string {
     .map(([k, v]) => {
       const label = enumText(t, enumKey(k));
       const value =
-        typeof v === 'string' && /^[A-Z][A-Z_]*$/.test(v)
-          ? enumText(t, v)
-          : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)
-            ? formatDateTime(v)
-            : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
-              ? formatDate(v)
-              : isolate(String(v));
+        typeof v === 'boolean'
+          ? enumText(t, v ? 'TRUE' : 'FALSE')
+          : typeof v === 'string' && /^[A-Z][A-Z_]*$/.test(v)
+            ? enumText(t, v)
+            : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)
+              ? formatDateTime(v)
+              : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+                ? formatDate(v)
+                : typeof v === 'string' && locale === 'ar'
+                  // قيم نصية زي اسم خطة أو sandbox: تترجم المعروف منها
+                  ? statementText(t, locale, dataName(t, v))
+                  : isolate(String(v));
       return `${label}: ${value}`;
     })
     .join(' · ');
 }
 
 export default function Page() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   return (
     <ListPage<any>
       title={t('app.audit_logs_85400d')}
@@ -48,7 +54,7 @@ export default function Page() {
         { label: t('app.actor_1cc846'), render: (r: any) => r.actor?.name ?? r.actorName ?? r.user?.name ?? t('app.system_a45da9') },
         { label: t('app.action_004bf6'), render: (r: any) => <span className="font-semibold">{enumText(t, enumKey(r.action))}</span> },
         { label: t('app.entity_1a434b'), render: (r: any) => `${enumText(t, enumKey(r.entity ?? r.entityType))}${r.entityId ? ` · ${isolate(String(r.entityId).slice(0, 8))}` : ''}` },
-        { label: t('app.details_3ec365'), render: (r: any) => <span className="text-muted">{detailsText(r, t)}</span> },
+        { label: t('app.details_3ec365'), render: (r: any) => <span className="text-muted">{detailsText(r, t, locale)}</span> },
       ]}
     />
   );

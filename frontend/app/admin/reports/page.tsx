@@ -13,6 +13,7 @@ import { useApi } from '@/lib/use-api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
 import { enumText } from '@/components/display';
+import { DateField } from '@/components/date-field';
 import {
   Banner,
   apiListAll,
@@ -373,12 +374,12 @@ export default function ReportsPage() {
       <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-surface p-4">
         <div className="min-w-40 flex-1">
           <Field label={t('app.from_5da618')}>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <DateField value={from} onChange={setFrom} />
           </Field>
         </div>
         <div className="min-w-40 flex-1">
           <Field label={t('app.to_e12167')}>
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <DateField value={to} onChange={setTo} />
           </Field>
         </div>
         <Button onClick={applyPeriod}>{t('app.apply_9639e3')}</Button>
