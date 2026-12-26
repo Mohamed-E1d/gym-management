@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { formatTime } from '@/lib/format';
+import { formatDate, formatTime } from '@/lib/format';
 import { Input, Label } from './ui/input';
 import { cn } from '@/lib/utils';
 import { useLocale } from '@/lib/i18n';
@@ -106,7 +106,7 @@ export function SlotPicker({ trainerId, value, onChange }: {
       )}
       {value && (
         <p className="text-sm font-semibold text-success-text">
-          {x('اخترت', 'Selected')}: <bdi dir="ltr">{formatTime(value)}</bdi>
+          {x('اخترت', 'Selected')}: <bdi dir="ltr">{formatDate(value)} · {formatTime(value)}</bdi>
         </p>
       )}
     </div>

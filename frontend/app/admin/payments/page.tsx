@@ -19,7 +19,7 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
-import { enumText, isolate, type Translate, dataName } from '@/components/display';
+import { enumText, isolate, type Translate, dataName, statementText } from '@/components/display';
 import { Banner, dashError, useTxt } from '@/components/dashboard-shared';
 
 const METHODS = [
@@ -223,7 +223,7 @@ export default function PaymentsPage() {
           { label: t('app.member_858ba4'), render: (r) => r.membership?.member.name || r.ptEnrollment?.member.name || '—' },
           {
             label: x('البيان', 'Description'),
-            render: (r) => r.statement?.label
+            render: (r) => (r.statement?.label ? statementText(t, locale, r.statement.label) : null)
               ?? (r.membership ? x('عضوية', 'Membership') : r.ptEnrollment ? x('باقة PT', 'PT package') : '—'),
           },
           { label: t('app.amount_b2f406'), render: (r) => <bdi dir="ltr">{formatMoney(r.amount)}</bdi> },

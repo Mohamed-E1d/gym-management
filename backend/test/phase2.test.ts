@@ -267,7 +267,10 @@ describe('QR attendance', () => {
       .set('x-csrf-token', admin.csrf)
       .send({ qrToken: qr.body.qrToken });
     expect(duplicate.status).toBe(409);
-    expect(duplicate.body.error.code).toBe('DUPLICATE_SCAN_TOO_SOON');
+    // نفس كود الدخول اليدوي عشان الفرونت يترجمه، والسبب الفرعي في details
+    expect(duplicate.body.error.code).toBe('ALREADY_CHECKED_IN');
+    expect(duplicate.body.error.details.reason).toBe('DUPLICATE_SCAN_TOO_SOON');
+    expect(duplicate.body.error.details.currentlyIn).toBe(true);
     expect(duplicate.body.error.details.member.name).toBe('Member One');
     expect(duplicate.body.error.details.direction).toBe('CHECK_OUT');
     expect(await prisma.attendance.count({

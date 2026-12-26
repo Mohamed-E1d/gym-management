@@ -44,16 +44,29 @@ export default function MemberDashboard() {
   const { locale, t } = useLocale();
   const x = useTxt();
   const { data, error, loading, reload } = useApi<{ data: any }>('/api/v1/member/dashboard');
+  // الحجوزات القائمة عشان عداد PT يبين المتاح فعلًا مش الفاضل قبل الحجز
+  const ptSessions = useApi<{ data: any[] }>('/api/v1/member/pt/sessions');
   if (loading) return <LoadingState />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <EmptyState />;
   const d = data.data ?? {};
+  const bookedPt = (ptSessions.data?.data ?? []).filter(
+    (s) => s.status === 'BOOKED' && new Date(s.startAt) > new Date()
+      && (!d.ptEnrollment?.id
+        || !(s.enrollmentId ?? s.ptEnrollmentId ?? s.enrollment?.id)
+        || (s.enrollmentId ?? s.ptEnrollmentId ?? s.enrollment?.id) === d.ptEnrollment.id),
+  ).length;
+  const availablePt = d.availableSessions !== null && d.availableSessions !== undefined
+    ? Number(d.availableSessions)
+    : d.remainingSessions === null || d.remainingSessions === undefined
+      ? null
+      : Math.max(0, Number(d.remainingSessions) - bookedPt);
   const left = d.membership ? daysLeft(d.membership.endDate) : null;
   const expiring = left !== null && left <= 7;
   // الفعل الأساسي حسب الحالة: تجديد لو مفيش/قربت تخلص، حجز PT لو عنده حصص، وإلا كلاس
   const primary = !d.membership || expiring
     ? { href: '/member/membership', label: d.membership ? x('جدّد عضويتك', 'Renew membership') : x('اشترك وادفع دلوقتي', 'Join and pay now'), icon: <RefreshCw size={18} aria-hidden /> }
-    : (d.remainingSessions ?? 0) > 0
+    : (availablePt ?? 0) > 0
       ? { href: '/member/pt', label: x('احجز حصة PT', 'Book a PT session'), icon: <Dumbbell size={18} aria-hidden /> }
       : { href: '/member/classes', label: x('احجز كلاس', 'Book a class'), icon: <CalendarCheck size={18} aria-hidden /> };
 
@@ -95,9 +108,12 @@ export default function MemberDashboard() {
       <div className="grid gap-4 sm:grid-cols-3">
         <KpiCard
           label={t('app.membership_77a3f5')}
-          value={d.membership ? <StatusBadge status={d.membership.status} /> : t('app.none_6adf97')}
+          value={d.membership ? <StatusBadge status={d.membership.effectiveStatus ?? d.membership.status} /> : t('app.none_6adf97')}
         />
-        <KpiCard label={t('app.pt_sessions_remaining_dee04d')} value={d.remainingSessions ?? '—'} />
+        <KpiCard
+          label={x('حصص PT المتاحة للحجز', 'PT sessions available to book')}
+          value={availablePt === null ? '—' : bookedPt > 0 ? `${availablePt} (${bookedPt} ${x('محجوزة', 'booked')})` : availablePt}
+        />
         <KpiCard
           label={t('app.next_session_8425cc')}
           value={d.nextSession ? <bdi dir="ltr">{formatDateTime(d.nextSession.startAt)}</bdi> : '—'}

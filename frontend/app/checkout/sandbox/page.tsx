@@ -10,6 +10,7 @@ import { LoadingState } from '@/components/states';
 import { api, ApiClientError } from '@/lib/api';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
+import { dataName } from '@/components/display';
 
 type Payment = {
   id: string;
@@ -146,7 +147,7 @@ function Sandbox() {
             <dl className="mt-6 grid gap-3 rounded-xl border border-border p-4 text-start">
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-sm font-semibold text-muted">{t('checkout.plan')}</dt>
-                <dd className="font-extrabold"><bdi>{details.planName}</bdi></dd>
+                <dd className="font-extrabold"><bdi>{dataName(t, details.planName)}</bdi></dd>
               </div>
               <div className="flex items-baseline justify-between gap-4">
                 <dt className="text-sm font-semibold text-muted">{t('checkout.duration')}</dt>

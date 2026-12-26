@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Prisma } from '@prisma/client';
 import {
   commissionAmount,
+  effectiveMembershipStatus,
   isMembershipActive,
   memberCancelOutcome,
   ptPackagePrice,
@@ -40,5 +41,31 @@ describe('business rules (pure)', () => {
     };
     expect(isMembershipActive(m, new Date('2026-01-15T12:00:00Z'))).toBe(true);
     expect(isMembershipActive(m, new Date('2026-02-15T12:00:00Z'))).toBe(false);
+  });
+
+  it('effective status derives from dates for ACTIVE/EXPIRED rows', () => {
+    const now = new Date('2026-01-15T12:00:00Z');
+    const window = {
+      startDate: new Date('2025-10-07T00:00:00Z'),
+      endDate: new Date('2026-04-03T00:00:00Z'), // لسه 78 يوم
+    };
+    // مخزنة EXPIRED ولسه سارية بالتاريخ (حالة Demo Member 15)
+    expect(effectiveMembershipStatus({ status: 'EXPIRED', ...window }, now)).toBe('ACTIVE');
+    expect(isMembershipActive({ status: 'EXPIRED', ...window }, now)).toBe(true);
+    // مخزنة ACTIVE وعدّت تاريخها
+    expect(effectiveMembershipStatus(
+      { status: 'ACTIVE', startDate: window.startDate, endDate: new Date('2026-01-10T00:00:00Z') },
+      now,
+    )).toBe('EXPIRED');
+    // لسه ما بدأتش
+    expect(effectiveMembershipStatus(
+      { status: 'ACTIVE', startDate: new Date('2026-02-01T00:00:00Z'), endDate: window.endDate },
+      now,
+    )).toBe('NOT_STARTED');
+    // الحالات الصريحة التواريخ ما تلغيهاش
+    expect(effectiveMembershipStatus({ status: 'FROZEN', ...window }, now)).toBe('FROZEN');
+    expect(effectiveMembershipStatus({ status: 'PENDING_PAYMENT', ...window }, now))
+      .toBe('PENDING_PAYMENT');
+    expect(effectiveMembershipStatus({ status: 'CANCELLED', ...window }, now)).toBe('CANCELLED');
   });
 });

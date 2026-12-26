@@ -9,7 +9,11 @@ import { audit } from '../../lib/audit';
 import { authenticate, authorize, publicUser } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { Prisma } from '@prisma/client';
-import { activeMembershipFor, paidTotalFromPayments } from '../../services/memberships';
+import {
+  activeMembershipFor,
+  paidTotalFromPayments,
+  withEffectiveStatus,
+} from '../../services/memberships';
 import {
   buildReceipt,
   createCheckout,
@@ -18,7 +22,7 @@ import {
   withPaymentStatement,
 } from '../../services/payments';
 import { bookClass, cancelClassBooking, listClasses, listMyClasses, myClassBooking } from '../../services/classes';
-import { bookSession, listTrainerSlots, memberCancelSession, remainingCredit, rescheduleSession } from '../../services/pt';
+import { bookSession, listTrainerSlots, memberCancelSession, ptCreditSummaries, rescheduleSession } from '../../services/pt';
 import { createMembershipFor, createPtEnrollmentFor } from '../admin/routes';
 
 export const memberRouter = Router();
@@ -42,10 +46,22 @@ memberRouter.get(
         orderBy: { startAt: 'asc' },
       }),
     ]);
-    const remainingSessions = enrollment
-      ? await prisma.$transaction((tx) => remainingCredit(tx, enrollment.id))
+    // available = remaining − upcoming booked: الحجز القائم بيقلل
+    // المتاح للعرض من غير ما يخصم من الـledger.
+    const summary = enrollment
+      ? (await ptCreditSummaries([enrollment.id])).get(enrollment.id)!
       : null;
-    return res.json({ data: { membership, ptEnrollment: enrollment, remainingSessions, nextSession } });
+    return res.json({
+      data: {
+        membership: membership ? withEffectiveStatus(membership) : null,
+        ptEnrollment: enrollment ? { ...enrollment, ...summary } : null,
+        remainingSessions: summary?.remainingSessions ?? null,
+        upcomingBooked: summary?.upcomingBooked ?? null,
+        availableSessions: summary?.availableSessions ?? null,
+        availableToBook: summary?.availableToBook ?? null,
+        nextSession,
+      },
+    });
   }),
 );
 
@@ -80,7 +96,7 @@ memberRouter.get(
       const paidTotal = paidTotalFromPayments(m.payments);
       const balance = m.priceSnapshot.minus(paidTotal);
       return {
-        ...m,
+        ...withEffectiveStatus(m),
         paidTotal,
         outstanding: balance.gt(0) ? balance : new Prisma.Decimal(0),
         startDateDisplay: formatDate(m.startDate),
@@ -121,18 +137,13 @@ memberRouter.get(
       },
       orderBy: { createdAt: 'desc' },
     });
-    // الرصيد المتبقي لكل الباقات في groupBy واحد بدل transaction لكل باقة
-    const credits = enrollments.length
-      ? await prisma.ptSessionCreditTransaction.groupBy({
-          by: ['enrollmentId'],
-          where: { enrollmentId: { in: enrollments.map((e) => e.id) } },
-          _sum: { delta: true },
-        })
-      : [];
-    const creditMap = new Map(credits.map((c) => [c.enrollmentId, c._sum.delta ?? 0]));
+    // remainingSessions رصيد الـledger، وavailableSessions هو المتاح
+    // للحجز بعد الحجوزات القائمة (remaining − upcomingBooked) — العرض
+    // يستخدم available عشان حجز قائم ما يظهرش الباقة كاملة.
+    const summaries = await ptCreditSummaries(enrollments.map((e) => e.id));
     const data = enrollments.map((e) => ({
       ...e,
-      remainingSessions: creditMap.get(e.id) ?? 0,
+      ...summaries.get(e.id),
     }));
     return res.json({ data });
   }),

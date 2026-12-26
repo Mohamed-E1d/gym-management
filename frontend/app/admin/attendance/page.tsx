@@ -167,9 +167,11 @@ export default function AttendancePage() {
             <span className="flex flex-wrap items-center gap-2">
               <TriangleAlert size={18} aria-hidden />
               {x('اترفض:', 'Refused:')} {error}
-              {/عضوية|membership/i.test(error) && (
+              {/موقوف|suspended/i.test(error) ? (
+                <Link href="/admin/members" className="underline">{x('فعّل الحساب من الأعضاء', 'Reactivate from Members')}</Link>
+              ) : /عضوية|membership/i.test(error) ? (
                 <Link href="/admin/reception" className="underline">{x('جدّد من الاستقبال', 'Renew at reception')}</Link>
-              )}
+              ) : null}
             </span>
           </Banner>
         )}

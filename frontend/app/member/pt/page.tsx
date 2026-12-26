@@ -54,8 +54,33 @@ export default function MemberPtPage() {
   const sessionRows = sessions.data?.data ?? [];
   const upcoming = sessionRows.filter((s) => s.status === 'BOOKED' && new Date(s.startAt) > new Date());
   const past = sessionRows.filter((s) => !upcoming.includes(s));
+
+  // عداد الحصص: remainingSessions من الباك = المشتراة − المستخدمة، ومش بيخصم
+  // الحجوزات القائمة، فكان بيبان «4 من 4» وفيه حجز. المتاح فعلًا للحجز الجديد
+  // = الفاضل − المحجوز القائم. لو الباك رجّع حقول جاهزة (available/booked/used)
+  // نستخدمها، وإلا نحسب المحجوز من الجلسات القادمة المرتبطة بالباقة.
+  function sessionCounts(row: any): { available: number; booked: number; used: number; total: number } {
+    const total = Number(row.purchasedSessions ?? 0);
+    const remaining = Number(row.remainingSessions ?? 0);
+    const linked = upcoming.filter(
+      (s) => (s.enrollmentId ?? s.ptEnrollmentId ?? s.enrollment?.id) === row.id,
+    );
+    const anyLinked = upcoming.some((s) => s.enrollmentId ?? s.ptEnrollmentId ?? s.enrollment?.id);
+    // جلسات من غير ربط بباقة وباقة نشطة واحدة بس: الحجوزات بتاعتها هي.
+    const activeRows = rows.filter((r) => r.status === 'ACTIVE');
+    const booked = Number(
+      row.upcomingBooked ?? row.bookedSessions ?? row.reservedSessions
+        ?? (anyLinked ? linked.length : activeRows.length === 1 && activeRows[0].id === row.id ? upcoming.length : 0),
+    );
+    const used = Number(row.usedSessions ?? row.consumedSessions ?? Math.max(0, total - remaining));
+    const available = Number(
+      row.availableSessions ?? row.bookableSessions ?? Math.max(0, remaining - booked),
+    );
+    return { available, booked, used, total };
+  }
+
   const bookable = rows.filter(
-    (r) => r.status === 'ACTIVE' && new Date(r.endsAt) > new Date() && r.remainingSessions > 0,
+    (r) => r.status === 'ACTIVE' && new Date(r.endsAt) > new Date() && sessionCounts(r).available > 0,
   );
 
   const chosenTrainer = trainerOptions.find((t) => t.userId === trainerId);
@@ -212,8 +237,8 @@ export default function MemberPtPage() {
         <Banner tone="warning">
           {rows.some((r) => r.status === 'PENDING_PAYMENT')
             ? x('عندك باقة مستنية الدفع — الحجز هيفتح بعد ما تدفعها بالكامل من بطاقتها تحت.', 'You have a package awaiting payment — booking opens after you pay it in full from its card below.')
-            : rows.some((r) => r.status === 'ACTIVE' && r.remainingSessions <= 0)
-              ? x('حصص باقتك خلصت — اطلب باقة جديدة عشان تحجز تاني.', 'Your package sessions are used up — request a new package to book again.')
+            : rows.some((r) => r.status === 'ACTIVE' && sessionCounts(r).available <= 0)
+              ? x('مفيش حصص متاحة للحجز دلوقتي (خلصت أو كلها محجوزة) — اطلب باقة جديدة أو استنى حجزك اللي جاي.', 'No sessions available to book right now (used up or all booked) — request a new package or wait for your upcoming booking.')
               : x('مفيش باقة PT شغالة دلوقتي (منتهية أو مش مفعّلة) — اطلب باقة جديدة عشان تحجز.', 'No active PT package right now (expired or not activated) — request a new package to book.')}
         </Banner>
       )}
@@ -222,7 +247,9 @@ export default function MemberPtPage() {
         <EmptyState text={t('app.no_pt_package_yet_request_83db4c')} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {rows.map((row) => (
+          {rows.map((row) => {
+            const counts = sessionCounts(row);
+            return (
             <Card key={row.id} className="grid gap-2 p-4">
               <div className="flex items-start gap-3">
                 <div>
@@ -234,7 +261,11 @@ export default function MemberPtPage() {
                 </span>
               </div>
               <p className="text-sm">
-                <strong>{row.remainingSessions}</strong> {' '}{t('app.of_8bf885')}{' '}{row.purchasedSessions} {' '}{t('app.sessions_left_valid_until_d3ae91')}{' '}<bdi dir="ltr">{formatDate(row.endsAt)}</bdi>
+                <strong>{counts.available}</strong> {x('متاحة للحجز', 'available to book')}
+                {' · '}{counts.booked} {x('محجوزة', 'booked')}
+                {' · '}{counts.used} {x('مستخدمة', 'used')}
+                {' '}({t('app.of_8bf885')} {counts.total})
+                {' — '}{x('صالحة لحد', 'valid until')} <bdi dir="ltr">{formatDate(row.endsAt)}</bdi>
               </p>
               {row.status === 'PENDING_PAYMENT' && (
                 <div className="flex flex-wrap items-center gap-3">
@@ -252,7 +283,8 @@ export default function MemberPtPage() {
                 </div>
               )}
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -322,12 +354,12 @@ export default function MemberPtPage() {
             <option value="">{t('app.choose_a_package_29d589')}</option>
             {bookable.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.trainer?.user?.name ?? '—'} — {dataName(t, row.package?.name)} ({row.remainingSessions} {' '}{t('app.left_2aeb4a')}</option>
+                {row.trainer?.user?.name ?? '—'} — {dataName(t, row.package?.name)} ({sessionCounts(row).available} {x('متاحة', 'available')})</option>
             ))}
           </Select>
         </Field>
         {chosenEnrollment && (
-          <p className="text-sm text-muted">{chosenEnrollment.remainingSessions} {' '}{t('app.sessions_left_package_valid_until_82b7a5')}{' '}<bdi dir="ltr">{formatDate(chosenEnrollment.endsAt)}</bdi>.</p>
+          <p className="text-sm text-muted">{sessionCounts(chosenEnrollment).available} {x('حصة متاحة للحجز', 'sessions available to book')} ({sessionCounts(chosenEnrollment).booked} {x('محجوزة', 'booked')}){x('، والباقة صالحة لحد', ', package valid until')} <bdi dir="ltr">{formatDate(chosenEnrollment.endsAt)}</bdi>.</p>
         )}
         <SlotPicker trainerId={chosenEnrollment?.trainerId ?? chosenEnrollment?.trainer?.userId ?? chosenEnrollment?.trainer?.id ?? ''} value={bookAt} onChange={setBookAt} />
         <p className="rounded-lg bg-background px-3 py-2 text-sm text-muted">{t(POLICY)}</p>

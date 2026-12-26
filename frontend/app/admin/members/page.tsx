@@ -36,7 +36,7 @@ type Member = {
   status: 'ACTIVE' | 'SUSPENDED';
   assignedTrainerId: string | null;
   trainerName: string | null;
-  currentMembership: { status: string; endDate?: string; startDate?: string } | null;
+  currentMembership: { status: string; effectiveStatus?: string; endDate?: string; startDate?: string } | null;
 };
 
 type TrainerOption = { userId: string; acceptingClients: boolean; user: { name: string } };
@@ -161,7 +161,7 @@ export default function Page() {
     return (
       <span>
         <span className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={m.currentMembership.status} />
+          <StatusBadge status={m.currentMembership.effectiveStatus ?? m.currentMembership.status} />
           <bdi dir="ltr" className="tabular-nums">{formatDate(m.currentMembership.endDate)}</bdi>
         </span>
         <span className={`mt-0.5 block text-xs font-bold ${tone}`}>

@@ -11,7 +11,7 @@ import { startCheckout } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
-import { enumText, dataName } from '@/components/display';
+import { enumText, dataName, statementText } from '@/components/display';
 import { dashError, useTxt } from '@/components/dashboard-shared';
 
 export default function Page() {
@@ -33,7 +33,7 @@ export default function Page() {
       const period = r.statement.periodStart && r.statement.periodEnd
         ? `${formatDate(r.statement.periodStart)} – ${formatDate(r.statement.periodEnd)}`
         : '';
-      return { title: r.statement.label, detail: period };
+      return { title: statementText(t, locale, r.statement.label), detail: period };
     }
     const m = (memberships.data?.data ?? []).find((row) => row.id === r.membershipId);
     if (m) {

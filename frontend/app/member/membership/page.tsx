@@ -32,7 +32,7 @@ export default function MembershipPage() {
 
   const rows = memberships.data?.data ?? [];
   const planOptions = plans.data?.data ?? [];
-  const active = rows.find((r) => (r.status === 'ACTIVE' || r.status === 'FROZEN') && new Date(r.endDate) >= new Date());
+  const active = rows.find((r) => ((r.effectiveStatus ?? r.status) === 'ACTIVE' || (r.effectiveStatus ?? r.status) === 'FROZEN') && new Date(r.endDate) >= new Date());
   const pending = rows.find((r) => r.status === 'PENDING_PAYMENT');
   const chosen = planOptions.find((p) => p.id === planId);
 
@@ -72,7 +72,7 @@ export default function MembershipPage() {
     ) },
     { label: t('app.price_360114'), render: (r: any) => <bdi dir="ltr">{formatMoney(r.priceSnapshot)}</bdi> },
     { label: t('app.installments_ba5376'), render: (r: any) => r.installmentCount > 1 ? <bdi dir="ltr">{`${r.installmentCount} × ${formatMoney(r.installmentAmount)}`}</bdi> : t('app.paid_in_full_e56235') },
-    { label: t('app.status_ec53a8'), render: (r: any) => <StatusBadge status={r.status} /> },
+    { label: t('app.status_ec53a8'), render: (r: any) => <StatusBadge status={r.effectiveStatus ?? r.status} /> },
   ];
 
   return (

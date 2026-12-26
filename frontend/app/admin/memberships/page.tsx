@@ -125,7 +125,7 @@ export default function MembershipsPage() {
       ) },
           { label: t('app.price_360114'), render: (r) => <bdi dir="ltr">{formatMoney(r.priceSnapshot)}</bdi> },
           { label: t('app.installments_ba5376'), render: (r) => (r.installmentCount > 1 ? <bdi dir="ltr">{`${r.installmentCount} × ${formatMoney(r.installmentAmount)}`}</bdi> : '—') },
-          { label: t('app.status_ec53a8'), render: (r) => <StatusBadge status={r.status} /> },
+          { label: t('app.status_ec53a8'), render: (r) => <StatusBadge status={r.effectiveStatus ?? r.status} /> },
           {
             label: t('app.actions_06df33'),
             render: (r) =>

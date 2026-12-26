@@ -14,8 +14,9 @@ import { ptPackagePrice } from '../../lib/business';
 import {
   createMembershipRecord,
   paidTotal,
+  withEffectiveStatus,
 } from '../../services/memberships';
-import { assertTrainerCanAccept, bookSession, cancelSessionFree, listTrainerSlots, remainingCredit } from '../../services/pt';
+import { assertTrainerCanAccept, bookSession, cancelSessionFree, listTrainerSlots, ptCreditSummaries } from '../../services/pt';
 import {
   buildReceipt,
   emailReceipt,
@@ -110,7 +111,9 @@ adminRouter.get(
       res,
       members.map((m) => ({
         ...publicUser(m),
-        currentMembership: m.memberships[0] ?? null,
+        // effectiveStatus من التواريخ — العرض ما يعتمدش على status
+        // المخزنة لو تعارضت مع تاريخ الانتهاء.
+        currentMembership: m.memberships[0] ? withEffectiveStatus(m.memberships[0]) : null,
         trainerName: m.assignedTrainer?.user.name ?? null,
       })),
       total,
@@ -251,7 +254,15 @@ adminRouter.get(
       },
     });
     if (!member) throw notFound('Member');
-    return res.json({ data: { ...publicUser(member), memberships: member.memberships, ptEnrollments: member.ptEnrollments, attendance: member.attendance } });
+    const summaries = await ptCreditSummaries(member.ptEnrollments.map((e) => e.id));
+    return res.json({
+      data: {
+        ...publicUser(member),
+        memberships: member.memberships.map(withEffectiveStatus),
+        ptEnrollments: member.ptEnrollments.map((e) => ({ ...e, ...summaries.get(e.id) })),
+        attendance: member.attendance,
+      },
+    });
   }),
 );
 
@@ -612,7 +623,7 @@ adminRouter.get(
       }),
       prisma.membership.count({ where }),
     ]);
-    return listResponse(res, data, total, page, pageSize);
+    return listResponse(res, data.map(withEffectiveStatus), total, page, pageSize);
   }),
 );
 
@@ -733,7 +744,7 @@ adminRouter.get(
     const balance = membership.priceSnapshot.minus(paid);
     return res.json({
       data: {
-        ...membership,
+        ...withEffectiveStatus(membership),
         paidTotal: paid,
         balance,
         outstanding: balance.gt(0) ? balance : new Prisma.Decimal(0),
@@ -1129,7 +1140,14 @@ adminRouter.get(
       }),
       prisma.ptEnrollment.count(),
     ]);
-    return listResponse(res, data, total, page, pageSize);
+    const summaries = await ptCreditSummaries(data.map((e) => e.id));
+    return listResponse(
+      res,
+      data.map((e) => ({ ...e, ...summaries.get(e.id) })),
+      total,
+      page,
+      pageSize,
+    );
   }),
 );
 
@@ -1160,8 +1178,8 @@ adminRouter.get(
       },
     });
     if (!enrollment) throw notFound('PT enrollment');
-    const remaining = await prisma.$transaction((tx) => remainingCredit(tx, enrollment.id));
-    return res.json({ data: { ...enrollment, remainingSessions: remaining } });
+    const summary = (await ptCreditSummaries([enrollment.id])).get(enrollment.id);
+    return res.json({ data: { ...enrollment, ...summary } });
   }),
 );
 

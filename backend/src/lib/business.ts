@@ -51,16 +51,42 @@ export function membershipWindow(from: Date, durationDays: number) {
   return { startDate, endDate };
 }
 
-// العضوية سارية بالتاريخ والحالة مع بعض، مش بالحالة لوحدها
+// الحالة الفعالة للعضوية: التواريخ تكسب الحالة المخزنة في حالتي
+// ACTIVE/EXPIRED بس (دي حالات زمنية)، عشان صف مخزن EXPIRED ولسه
+// تاريخ انتهائه في المستقبل ما يظهرش «منتهي» وهو ساري فعليًا، والعكس:
+// ACTIVE عدّى تاريخ انتهائه يبقى EXPIRED حتى لو محدش حدّث الصف.
+// الحالات الصريحة (PENDING_PAYMENT/FROZEN/SUSPENDED/CANCELLED) قرارات
+// إدارية/مالية، التواريخ ما تلغيهاش.
+export type EffectiveMembershipStatus =
+  | 'PENDING_PAYMENT'
+  | 'ACTIVE'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'SUSPENDED'
+  | 'FROZEN'
+  | 'NOT_STARTED';
+
+export function effectiveMembershipStatus(
+  m: { status: string; startDate: Date; endDate: Date },
+  now = new Date(),
+): EffectiveMembershipStatus {
+  if (m.status !== 'ACTIVE' && m.status !== 'EXPIRED') {
+    return m.status as EffectiveMembershipStatus;
+  }
+  // حدود العضوية أيام عمل بتوقيت القاهرة، مش UTC — عند منتصف ليل
+  // القاهرة العضوية اللي بدأت النهارده لازم تبقى سارية فورًا.
+  const today = cairoToday(now).getTime();
+  if (today > m.endDate.getTime() + 86_399_999) return 'EXPIRED';
+  if (m.startDate.getTime() > today) return 'NOT_STARTED';
+  return 'ACTIVE';
+}
+
+// العضوية سارية دلوقتي = حالتها الفعالة ACTIVE (تواريخ + حالة مع بعض)
 export function isMembershipActive(
   m: { status: string; startDate: Date; endDate: Date },
   now = new Date(),
 ): boolean {
-  if (m.status !== 'ACTIVE') return false;
-  // حدود العضوية أيام عمل بتوقيت القاهرة، مش UTC — عند منتصف ليل
-  // القاهرة العضوية اللي بدأت النهارده لازم تبقى سارية فورًا.
-  const today = cairoToday(now).getTime();
-  return m.startDate.getTime() <= today && today <= m.endDate.getTime() + 86_399_999;
+  return effectiveMembershipStatus(m, now) === 'ACTIVE';
 }
 
 // يوم وساعة بتوقيت القاهرة — مواعيد المدربين محلية مش UTC

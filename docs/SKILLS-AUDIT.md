@@ -206,3 +206,20 @@ real Resend sending (`RESEND_API_KEY` + verified sender), real
 Paymob/Fawry checkout, automated WhatsApp. Data-driven English text
 (class descriptions, trainer bios, notification bodies) remains as
 stored until translated at the data source.
+
+---
+
+# Skills audit — attendance scan reasons, text entry code, PT counter stage
+
+Date: 2026-12-26. Scope: duplicate/suspended QR scan reasons, visible
+text entry code for reception, PT available-after-booking counter,
+effective membership status (Demo Member 15), table translation and
+DD/MM/YYYY dates, removing the Test Verify One QA account.
+
+| Skill | Checked | Found | Fixed |
+| --- | --- | --- | --- |
+| `ui_ux_pro_max` | Reception can act on a refused scan | Duplicate/suspended QR scans showed a generic error | Distinct `ALREADY_CHECKED_IN` / `MEMBER_SUSPENDED` / `DUPLICATE_SCAN_TOO_SOON` reasons in API and Arabic/English UI |
+| `accessibility` | Entry code usable without a scanner | Text code had disappeared, QR only | Readable mono text code under QR with copy button; enlarge grows both |
+| `web_design_guidelines` | Counters and dates state the truth | PT showed 4 of 4 with a booking held; tables had English labels and mm/dd dates | Available/booked/used counter, translated statement labels, DD/MM/YYYY everywhere |
+| `security_best_practices` | QA account in production | Test Verify One with financial records | Purged via admin endpoint (anonymized, financial record kept); search returns total=0 |
+| `webapp_testing` | Verification actually run | — | Backend 62/62 tests on real PostgreSQL, frontend typecheck + build clean |

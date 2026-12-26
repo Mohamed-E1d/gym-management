@@ -13,6 +13,12 @@ function valid(value: string | Date | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 function rawDate(value: string | Date | null | undefined): string {
+  // تاريخ يوم بس (YYYY-MM-DD) يتعرض زي ما هو DD/MM/YYYY من غير تحويل توقيت
+  // يزحزحه يوم لورا/قدام حسب توقيت الجهاز.
+  if (typeof value === 'string') {
+    const m = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  }
   const d = valid(value);
   if (!d) return '—';
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
@@ -27,6 +33,8 @@ export function formatDate(value: string | Date | null | undefined): string {
   return date === '—' ? date : isolateLtr(date);
 }
 export function formatDateTime(value: string | Date | null | undefined): string {
+  // يوم بس من غير وقت: تاريخ بس، مش وقت وهمي من تحويل التوقيت
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value);
   const d = valid(value);
   if (!d) return '—';
   return isolateLtr(`${rawDate(d)} ${rawTime(d)}`);

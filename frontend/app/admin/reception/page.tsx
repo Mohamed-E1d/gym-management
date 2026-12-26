@@ -227,7 +227,7 @@ export default function ReceptionPage() {
                         <span className="text-sm text-muted"><bdi dir="ltr">{m.email}</bdi>{m.phone ? ` · ${isolate(m.phone)}` : ''}</span>
                         <span className="ms-auto flex items-center gap-2 text-xs text-muted">
                           {m.currentMembership
-                            ? <>{daysLeftText(locale, m.currentMembership.endDate)} <StatusBadge status={m.currentMembership.status} /></>
+                            ? <>{daysLeftText(locale, m.currentMembership.endDate)} <StatusBadge status={m.currentMembership.effectiveStatus ?? m.currentMembership.status} /></>
                             : x('بدون عضوية', 'No membership')}
                         </span>
                       </button>

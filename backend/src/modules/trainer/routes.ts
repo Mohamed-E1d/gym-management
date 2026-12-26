@@ -5,7 +5,7 @@ import { asyncHandler } from '../../lib/http';
 import { forbidden, notFound } from '../../lib/errors';
 import { authenticate, authorize } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { completeSession, deductSession, cancelSessionFree, listTrainerSlots, remainingCredit } from '../../services/pt';
+import { completeSession, deductSession, cancelSessionFree, listTrainerSlots, ptCreditSummaries } from '../../services/pt';
 import { replaceAvailability } from '../admin/routes';
 import { audit } from '../../lib/audit';
 
@@ -61,12 +61,8 @@ trainerRouter.get(
       include: { member: { select: { id: true, name: true, email: true, phone: true } }, package: true },
       orderBy: { createdAt: 'desc' },
     });
-    const data = await Promise.all(
-      enrollments.map(async (e) => ({
-        ...e,
-        remainingSessions: await prisma.$transaction((tx) => remainingCredit(tx, e.id)),
-      })),
-    );
+    const summaries = await ptCreditSummaries(enrollments.map((e) => e.id));
+    const data = enrollments.map((e) => ({ ...e, ...summaries.get(e.id) }));
     return res.json({ data });
   }),
 );
@@ -82,7 +78,8 @@ trainerRouter.get(
       },
     });
     if (!enrollment) throw forbidden('This member is not your client');
-    return res.json({ data: enrollment });
+    const summary = (await ptCreditSummaries([enrollment.id])).get(enrollment.id);
+    return res.json({ data: { ...enrollment, ...summary } });
   }),
 );
 

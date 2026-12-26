@@ -26,17 +26,68 @@ export function dashError(err: unknown, locale: Locale, name?: string): string {
   const code = err instanceof ApiClientError ? err.code : '';
   const who = name ? `${name}: ` : '';
   const map: Record<string, [string, string]> = {
+    // أكواد رفض الحضور المميزة (المتفق عليها مع الباك):
+    // ALREADY_CHECKED_IN / MEMBER_SUSPENDED / MEMBERSHIP_EXPIRED / NO_MEMBERSHIP
+    // — والبدائل تحتها لأي اسم قريب لحد ما الباك يثبّت الأكواد.
     MEMBERSHIP_EXPIRED: [
-      `${who}مفيش عضوية شغالة ومدفوعة — الدخول/الحجز مرفوض لحد ما تتجدد العضوية وتتدفع.`,
-      `${who}no active paid membership — entry/booking is refused until the membership is renewed and paid.`,
+      `${who}العضوية منتهية — الدخول مرفوض لحد ما تتجدد وتتدفع من الاستقبال.`,
+      `${who}membership expired — entry is refused until it is renewed and paid at reception.`,
+    ],
+    NO_MEMBERSHIP: [
+      `${who}مفيش عضوية أصلًا — الدخول مرفوض لحد ما يتعمله اشتراك ويتدفع من الاستقبال.`,
+      `${who}no membership at all — entry is refused until a membership is created and paid at reception.`,
+    ],
+    NO_ACTIVE_MEMBERSHIP: [
+      `${who}مفيش عضوية شغالة — الدخول مرفوض لحد ما يتعمله اشتراك شغال ومدفوع من الاستقبال.`,
+      `${who}no active membership — entry is refused until an active paid membership is set up at reception.`,
+    ],
+    MEMBERSHIP_NOT_FOUND: [
+      `${who}مفيش عضوية للعضو ده — الدخول مرفوض لحد ما يتعمله اشتراك ويتدفع من الاستقبال.`,
+      `${who}no membership found for this member — entry is refused until one is created and paid at reception.`,
+    ],
+    MEMBERSHIP_FROZEN: [
+      `${who}العضوية متجمدة — الدخول مرفوض لحد فك التجميد.`,
+      `${who}membership is frozen — entry is refused until it is unfrozen.`,
+    ],
+    MEMBERSHIP_CANCELLED: [
+      `${who}العضوية ملغية — الدخول مرفوض لحد ما يتعمل اشتراك جديد ويتدفع.`,
+      `${who}membership is cancelled — entry is refused until a new membership is created and paid.`,
     ],
     MEMBERSHIP_NOT_PAID: [
-      `${who}العضوية لسه مش مدفوعة بالكامل.`,
-      `${who}the membership is not fully paid yet.`,
+      `${who}العضوية لسه مش مدفوعة بالكامل — الدخول مرفوض لحد ما تتدفع.`,
+      `${who}the membership is not fully paid yet — entry is refused until it is paid.`,
+    ],
+    MEMBERSHIP_PENDING_PAYMENT: [
+      `${who}العضوية مستنية الدفع — الدخول مرفوض لحد ما تتدفع بالكامل.`,
+      `${who}membership is awaiting payment — entry is refused until it is paid in full.`,
     ],
     ALREADY_CHECKED_IN: [
-      `${who}مسجّل دخول أصلًا ولسه جوه الجيم — سجّل خروجه الأول.`,
-      `${who}already checked in and still inside — check them out first.`,
+      `${who}العضو جوه بالفعل — مسجّل دخول ولسه ما خرجش، سجّل خروجه الأول.`,
+      `${who}the member is already inside — checked in and not out yet; check them out first.`,
+    ],
+    DUPLICATE_SCAN_TOO_SOON: [
+      `${who}الكود اتمسح من لحظات — العضو مسجّل بالفعل، استنى ثواني قبل أي مسح تاني.`,
+      `${who}this code was just scanned — the member is already recorded; wait a few seconds before scanning again.`,
+    ],
+    ALREADY_INSIDE: [
+      `${who}العضو جوه بالفعل — مسجّل دخول ولسه ما خرجش، سجّل خروجه الأول.`,
+      `${who}the member is already inside — checked in and not out yet; check them out first.`,
+    ],
+    ACCOUNT_SUSPENDED: [
+      `${who}حساب العضو موقوف — الدخول مرفوض لحد إعادة التفعيل من صفحة الأعضاء.`,
+      `${who}the member account is suspended — entry is refused until reactivated from Members.`,
+    ],
+    INVALID_QR_TOKEN: [
+      'الكود ده مش صالح أو مش بتاع عضو عندنا — اتأكد من الكود وحاول تاني.',
+      'This code is not valid or does not belong to a member — check the code and try again.',
+    ],
+    QR_TOKEN_INVALID: [
+      'الكود ده مش صالح أو مش بتاع عضو عندنا — اتأكد من الكود وحاول تاني.',
+      'This code is not valid or does not belong to a member — check the code and try again.',
+    ],
+    INVALID_CODE: [
+      'الكود ده مش صالح أو مش بتاع عضو عندنا — اتأكد من الكود وحاول تاني.',
+      'This code is not valid or does not belong to a member — check the code and try again.',
     ],
     FORBIDDEN: [
       `${who}الحساب موقوف أو الإجراء مش مسموح — راجع حالة الحساب.`,
@@ -67,10 +118,28 @@ export function dashError(err: unknown, locale: Locale, name?: string): string {
     VALIDATION_ERROR: ['فيه بيانات ناقصة أو مش صح — راجع الخانات وحاول تاني.', 'Some details are missing or invalid — check the fields and retry.'],
     DAY_ALREADY_CLOSED: ['اليوم ده اتقفل قبل كده ومش هيتقفل تاني.', 'This day was already closed and cannot be closed again.'],
     EMAIL_TAKEN: ['الإيميل ده مسجل لعضو موجود — دوّر عليه وجدّد له بدل إنشاء حساب جديد.', 'This email belongs to an existing member — search and renew them instead of creating a new account.'],
-    MEMBER_SUSPENDED: [`${who}حساب العضو موقوف — فعّله من صفحة الأعضاء الأول.`, `${who}the member account is suspended — reactivate it from Members first.`],
+    MEMBER_SUSPENDED: [`${who}حساب العضو موقوف — الدخول مرفوض لحد إعادة التفعيل من صفحة الأعضاء.`, `${who}the member account is suspended — entry is refused until reactivated from Members.`],
     UNAUTHENTICATED: ['الجلسة انتهت — سجّل دخول تاني.', 'Your session ended — sign in again.'],
   };
   if (map[code]) return txt(locale, map[code][0], map[code][1]);
+  // لو الباك لسه بيرجع كود عام بس رسالة مميزة، نميّز السبب من نص الرسالة
+  // بدل ما نعرض رسالة عامة (خصوصًا في رفض مسح الحضور).
+  if (err instanceof Error && err.message) {
+    const m = err.message.toLowerCase();
+    const byMessage: [RegExp, string][] = [
+      [/already (checked in|inside)|still inside/, 'ALREADY_CHECKED_IN'],
+      [/suspended/, 'MEMBER_SUSPENDED'],
+      [/frozen/, 'MEMBERSHIP_FROZEN'],
+      [/cancelled|canceled/, 'MEMBERSHIP_CANCELLED'],
+      [/no (active )?membership|without a membership|membership not found/, 'NO_MEMBERSHIP'],
+      [/membership (has )?expired|expired membership/, 'MEMBERSHIP_EXPIRED'],
+      [/not (fully )?paid|pending payment|awaiting payment/, 'MEMBERSHIP_NOT_PAID'],
+      [/invalid (qr|code|token)/, 'INVALID_QR_TOKEN'],
+    ];
+    for (const [pattern, key] of byMessage) {
+      if (pattern.test(m)) return txt(locale, map[key][0], map[key][1]);
+    }
+  }
   if (err instanceof Error && /[؀-ۿ]/.test(err.message)) return err.message;
   if (locale === 'en' && err instanceof Error && err.message) return err.message;
   return txt(locale, 'حصلت مشكلة وما تمش الإجراء — حاول تاني.', 'Something went wrong and nothing was saved — try again.');
@@ -86,11 +155,14 @@ export function daysLeft(end: string | Date | null | undefined): number | null {
 export type MembershipState = 'none' | 'active' | 'expiring' | 'expired' | 'pending' | 'frozen' | 'cancelled';
 export function membershipState(m: any): MembershipState {
   if (!m) return 'none';
-  if (m.status === 'PENDING_PAYMENT') return 'pending';
-  if (m.status === 'CANCELLED') return 'cancelled';
-  if (m.status === 'FROZEN') return 'frozen';
+  // الحالة الفعالة من الباك (التواريخ تكسب على ACTIVE/EXPIRED المخزنة)
+  const status = m.effectiveStatus ?? m.status;
+  if (status === 'PENDING_PAYMENT') return 'pending';
+  if (status === 'CANCELLED') return 'cancelled';
+  if (status === 'FROZEN') return 'frozen';
   const left = daysLeft(m.endDate);
-  if (m.status === 'EXPIRED' || (left !== null && left < 0)) return 'expired';
+  if (left !== null && left < 0) return 'expired';
+  if (status === 'EXPIRED' && left === null) return 'expired';
   if (left !== null && left <= 7) return 'expiring';
   return 'active';
 }

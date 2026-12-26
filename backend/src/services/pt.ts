@@ -22,6 +22,64 @@ export async function remainingCredit(tx: Tx, enrollmentId: string): Promise<num
   return agg._sum.delta ?? 0;
 }
 
+// ملخص حصص الباقة للعرض والحجز معًا:
+// - remainingSessions: رصيد الـledger (الحجز ما بيخصمش؛ الخصم عند
+//   الإتمام أو الإلغاء المتأخر/عدم الحضور بس).
+// - upcomingBooked: حصص BOOKED قادمة محجوزة من الرصيد ده.
+// - availableSessions / availableToBook (نفس القيمة): اللي يقدر
+//   يحجزه فعلًا = remainingSessions − upcomingBooked (ما ينزلش تحت 0).
+// العرض لازم يستخدم available، وإلا باقة 4 وفيها حجز قائم تظهر 4/4.
+export interface PtCreditSummary {
+  remainingSessions: number;
+  upcomingBooked: number;
+  availableSessions: number;
+  availableToBook: number;
+}
+
+export function ptCreditSummary(
+  remainingSessions: number,
+  upcomingBooked: number,
+): PtCreditSummary {
+  const available = Math.max(0, remainingSessions - upcomingBooked);
+  return {
+    remainingSessions,
+    upcomingBooked,
+    availableSessions: available,
+    availableToBook: available,
+  };
+}
+
+// ملخصات مجموعة باقات في تجميعين (رصيد + حجوزات قادمة) بدل N+1.
+export async function ptCreditSummaries(
+  enrollmentIds: string[],
+  db: Tx | typeof prisma = prisma,
+): Promise<Map<string, PtCreditSummary>> {
+  const summaries = new Map<string, PtCreditSummary>();
+  if (enrollmentIds.length === 0) return summaries;
+  const [credits, booked] = await Promise.all([
+    db.ptSessionCreditTransaction.groupBy({
+      by: ['enrollmentId'],
+      where: { enrollmentId: { in: enrollmentIds } },
+      _sum: { delta: true },
+    }),
+    db.ptSession.groupBy({
+      by: ['enrollmentId'],
+      where: {
+        enrollmentId: { in: enrollmentIds },
+        status: 'BOOKED',
+        startAt: { gt: new Date() },
+      },
+      _count: { _all: true },
+    }),
+  ]);
+  const creditMap = new Map(credits.map((c) => [c.enrollmentId, c._sum.delta ?? 0]));
+  const bookedMap = new Map(booked.map((b) => [b.enrollmentId, b._count._all]));
+  for (const id of enrollmentIds) {
+    summaries.set(id, ptCreditSummary(creditMap.get(id) ?? 0, bookedMap.get(id) ?? 0));
+  }
+  return summaries;
+}
+
 // سعة المدرب: عدد الأعضاء النشطين عنده دلوقتي
 export async function trainerActiveClients(tx: Tx, trainerId: string): Promise<number> {
   const rows = await tx.ptEnrollment.findMany({
@@ -205,8 +263,7 @@ async function validateBookableSession(
   const availableToBook = credit - upcomingBooked - (input.creditAlreadyDeducted ? 1 : 0);
   if (availableToBook <= 0) {
     throw conflict('PT_NO_CREDIT', 'No sessions remaining in this package', {
-      remainingSessions: credit,
-      upcomingBooked,
+      ...ptCreditSummary(credit, upcomingBooked),
     });
   }
   const windows = await tx.trainerAvailability.findMany({
@@ -267,9 +324,7 @@ function enrichedSession<T extends object>(
     trainerName: enrollment.trainer.user.name,
     package: { id: enrollment.package.id, name: enrollment.package.name },
     packageName: enrollment.package.name,
-    remainingSessions: credit,
-    upcomingBooked: upcomingBookedAfter,
-    availableToBook: Math.max(0, credit - upcomingBookedAfter),
+    ...ptCreditSummary(credit, upcomingBookedAfter),
   };
 }
 

@@ -12,6 +12,22 @@ function memberSummary(member: { id: string; name: string; status?: string }) {
   return { id: member.id, name: member.name, ...(member.status ? { status: member.status } : {}) };
 }
 
+// العضو الموقوف يترفض بنفس الكود والرسالة في كل مسارات الدخول
+// (dropdown يدوي وQR) — الفرونت بيترجم MEMBER_SUSPENDED لرسالة واضحة،
+// فما ينفعش مسار يقول السبب ومسار تاني يرجع خطأ عام أو يعدّيه خروج.
+function memberSuspendedError(
+  member: { id: string; name: string; status: string },
+  currentlyIn: boolean,
+  attendance?: unknown,
+) {
+  return new ApiError(403, 'MEMBER_SUSPENDED', 'This member account is suspended', {
+    member: memberSummary(member),
+    direction: 'CHECK_IN',
+    currentlyIn,
+    ...(attendance ? { attendance } : {}),
+  });
+}
+
 function scanResult(
   action: 'CHECKED_IN' | 'CHECKED_OUT',
   attendance: { id: string; memberId: string; checkInAt: Date; checkOutAt: Date | null },
@@ -82,6 +98,10 @@ export async function manualCheckIn(memberId: string, recordedById: string) {
     where: { memberId: member.id, checkOutAt: null },
     orderBy: { checkInAt: 'desc' },
   });
+  // الموقوف يترفض بسبب الإيقاف نفسه حتى لو لسه جوه — نفس سلوك QR.
+  if (member.status !== 'ACTIVE') {
+    throw memberSuspendedError(member, Boolean(open), open ?? undefined);
+  }
   if (open) {
     throw conflict('ALREADY_CHECKED_IN', `${member.name} is already checked in`, {
       member: memberSummary(member),
@@ -127,11 +147,15 @@ export async function checkOutAttendance(attendanceId: string, recordedById: str
   return scanResult('CHECKED_OUT', attendance, existing.member);
 }
 
-// مسح QR آمن ضد القلب بالغلط:
-// - AUTO + حضور مفتوح من أقل من مهلة المنع => DUPLICATE_SCAN_TOO_SOON
-//   ولا يخرج العضو؛ الخروج الصريح يحتاج direction=CHECK_OUT أو
-//   confirmCheckOut=true.
-// - AUTO بعد خروج حديث جدًا => نفس المنع بدل دخول فوري بالغلط.
+// مسح QR آمن ضد القلب بالغلط، وبأكواد موحدة مع الدخول اليدوي:
+// - العضو جوه واتمسح تاني من غير خروج صريح => ALREADY_CHECKED_IN
+//   (نفس كود الـdropdown، الفرونت بيترجمه لرسالة واضحة بدل generic)،
+//   وdetails.reason بيفرّق: DUPLICATE_SCAN_TOO_SOON لو لسه داخل من
+//   أقل من مهلة المنع، أو CHECKOUT_CONFIRMATION_REQUIRED بعدها.
+//   الخروج الصريح يحتاج direction=CHECK_OUT أو confirmCheckOut=true.
+// - العضو الموقوف => MEMBER_SUSPENDED زي الـdropdown بالظبط، حتى لو
+//   لسه جوه؛ الاستثناء الوحيد خروج صريح عشان يقدر يمشي.
+// - AUTO بعد خروج حديث جدًا => DUPLICATE_SCAN_TOO_SOON بدل دخول فوري.
 // - direction صريح غلط (CHECK_IN وهو جوه / CHECK_OUT وهو بره) له كود مميز.
 export async function scanQrAttendance(input: {
   qrToken: string;
@@ -150,6 +174,14 @@ export async function scanQrAttendance(input: {
     where: { memberId: member.id, checkOutAt: null },
     orderBy: { checkInAt: 'desc' },
   });
+  const explicitCheckOut = direction === 'CHECK_OUT' || input.confirmCheckOut === true;
+
+  // الموقوف يترفض بسبب الإيقاف قبل أي منطق دخول/خروج تلقائي — قبل
+  // كده لو كان جوه، المسحة كانت بتطلع كود تأكيد خروج غير مترجم
+  // (generic) أو تخرّجه فعلًا من غير ما السبب يبان.
+  if (member.status !== 'ACTIVE' && !explicitCheckOut) {
+    throw memberSuspendedError(member, Boolean(open), open ?? undefined);
+  }
 
   if (open) {
     if (direction === 'CHECK_IN') {
@@ -158,36 +190,28 @@ export async function scanQrAttendance(input: {
         direction: 'CHECK_IN',
         currentlyIn: true,
         attendance: open,
+        reason: 'ALREADY_CHECKED_IN',
         requiresConfirmation: true,
         confirmWith: { direction: 'CHECK_OUT', confirmCheckOut: true },
       });
     }
-    const explicitCheckOut = direction === 'CHECK_OUT' || input.confirmCheckOut === true;
     const sinceCheckInMs = now.getTime() - open.checkInAt.getTime();
-    if (!explicitCheckOut && sinceCheckInMs < debounceMs) {
-      throw conflict(
-        'DUPLICATE_SCAN_TOO_SOON',
-        `${member.name} just checked in; this scan was ignored so it does not check them out by mistake`,
-        {
-          member: memberSummary(member),
-          direction: 'CHECK_OUT',
-          currentlyIn: true,
-          attendance: open,
-          retryAfterSeconds: Math.max(1, Math.ceil((debounceMs - sinceCheckInMs) / 1000)),
-          requiresConfirmation: true,
-          confirmWith: { direction: 'CHECK_OUT', confirmCheckOut: true },
-        },
-      );
-    }
     if (!explicitCheckOut) {
+      const tooSoon = sinceCheckInMs < debounceMs;
       throw conflict(
-        'CHECKOUT_CONFIRMATION_REQUIRED',
-        `${member.name} is currently checked in; confirm check-out explicitly`,
+        'ALREADY_CHECKED_IN',
+        tooSoon
+          ? `${member.name} is already checked in and just entered; this scan was ignored so it does not check them out by mistake`
+          : `${member.name} is already checked in; confirm check-out explicitly to check them out`,
         {
           member: memberSummary(member),
           direction: 'CHECK_OUT',
           currentlyIn: true,
           attendance: open,
+          reason: tooSoon ? 'DUPLICATE_SCAN_TOO_SOON' : 'CHECKOUT_CONFIRMATION_REQUIRED',
+          ...(tooSoon
+            ? { retryAfterSeconds: Math.max(1, Math.ceil((debounceMs - sinceCheckInMs) / 1000)) }
+            : {}),
           requiresConfirmation: true,
           confirmWith: { direction: 'CHECK_OUT', confirmCheckOut: true },
         },
@@ -240,6 +264,7 @@ export async function scanQrAttendance(input: {
         direction: 'CHECK_IN',
         currentlyIn: false,
         attendance: latest,
+        reason: 'DUPLICATE_SCAN_TOO_SOON',
         retryAfterSeconds: Math.max(
           1,
           Math.ceil((debounceMs - (now.getTime() - latest.checkOutAt.getTime())) / 1000),

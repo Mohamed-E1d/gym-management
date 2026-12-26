@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
-import { Maximize2, Minimize2, QrCode, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Check, Copy, Maximize2, Minimize2, QrCode, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useApi } from '@/lib/use-api';
 import { Card } from './ui/card';
 import { Button } from './ui/button';
@@ -23,6 +23,7 @@ export function MemberQrCard() {
   const memberships = useApi<{ data: any[] }>('/api/v1/member/membership');
   const [refreshing, setRefreshing] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const token = qr.data?.qrToken ?? qr.data?.data?.qrToken ?? qr.data?.data?.token ?? qr.data?.token;
   const rows = memberships.data?.data ?? [];
@@ -90,9 +91,42 @@ export function MemberQrCard() {
               {x('لسه مفيش كود دخول — اطلبه من الاستقبال.', 'No entry code yet — ask the front desk.')}
             </p>
           ) : (
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="rounded-xl bg-white p-2" role="img" aria-label={t('app.your_gym_entry_qr_code_32ea2e')}>
-                <QRCodeSVG value={String(token)} size={expanded ? 208 : 116} />
+            <div className="flex flex-wrap items-start gap-4">
+              <div className="grid max-w-full gap-2">
+                <div className="justify-self-start rounded-xl bg-white p-2" role="img" aria-label={t('app.your_gym_entry_qr_code_32ea2e')}>
+                  <QRCodeSVG value={String(token)} size={expanded ? 280 : 116} />
+                </div>
+                {/* الكود النصي تحت الـQR: لو المسح ما نفعش، الاستقبال يدخّله يدويًا
+                    من خانة «كود العضو» في صفحة الحضور. dir=ltr + select-all للنسخ. */}
+                <div className="grid gap-1">
+                  <p className="text-xs font-semibold text-muted">
+                    {x('أو ادّي الكود ده للاستقبال يدخّلوه يدويًا:', 'Or give this code to the front desk to type in manually:')}
+                  </p>
+                  <div className="flex max-w-full flex-wrap items-center gap-2">
+                    <code
+                      dir="ltr"
+                      className={`max-w-full select-all break-all rounded-lg border border-border bg-background px-3 py-2 text-start font-mono font-bold tracking-wider ${
+                        expanded ? 'text-2xl leading-snug' : 'text-base'
+                      }`}
+                    >
+                      {String(token)}
+                    </code>
+                    <Button
+                      variant="outline"
+                      aria-label={x('انسخ الكود النصي', 'Copy the text code')}
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(String(token));
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 2000);
+                        } catch { /* النسخ مش متاح — الكود نفسه قابل للتحديد يدويًا */ }
+                      }}
+                    >
+                      {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+                      {copied ? x('اتنسخ ✓', 'Copied ✓') : x('انسخ الكود', 'Copy code')}
+                    </Button>
+                  </div>
+                </div>
               </div>
               <div className="grid gap-2">
                 <Button onClick={() => setExpanded((v) => !v)}>

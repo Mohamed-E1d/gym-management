@@ -1,6 +1,11 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma';
-import { isMembershipActive, membershipWindow, renewalWindow } from '../lib/business';
+import {
+  effectiveMembershipStatus,
+  isMembershipActive,
+  membershipWindow,
+  renewalWindow,
+} from '../lib/business';
 import { ApiError, conflict, notFound } from '../lib/errors';
 import { cairoToday } from '../lib/dates';
 import { notify } from '../lib/notify';
@@ -107,9 +112,18 @@ export async function maybeActivatePtEnrollment(tx: Tx, enrollmentId: string) {
   return enrollment;
 }
 
+// كل رد API فيه عضوية يطلع بـeffectiveStatus جنب status المخزنة،
+// عشان العرض ما يعتمدش على حالة مخزنة ممكن تتعارض مع التواريخ.
+export function withEffectiveStatus<T extends { status: string; startDate: Date; endDate: Date }>(
+  membership: T,
+): T & { effectiveStatus: ReturnType<typeof effectiveMembershipStatus> } {
+  return { ...membership, effectiveStatus: effectiveMembershipStatus(membership) };
+}
+
 export async function activeMembershipFor(memberId: string) {
+  // EXPIRED مخزنة بتواريخ سارية لازم تتاخد في الاعتبار — التواريخ تكسب.
   const memberships = await prisma.membership.findMany({
-    where: { memberId, status: 'ACTIVE' },
+    where: { memberId, status: { in: ['ACTIVE', 'EXPIRED'] } },
     orderBy: { endDate: 'desc' },
   });
   return memberships.find((m) => isMembershipActive(m)) ?? null;
@@ -146,7 +160,8 @@ export interface MembershipEligibility {
   message?: string;
   member?: { id: string; name: string; status: string };
   latestMembership?: {
-    id: string; status: string; startDate: Date; endDate: Date; planName?: string;
+    id: string; status: string; effectiveStatus: string;
+    startDate: Date; endDate: Date; planName?: string;
   } | null;
 }
 
@@ -178,6 +193,7 @@ export async function membershipEligibility(
   const latest = memberships[0]
     ? {
         id: memberships[0].id, status: memberships[0].status,
+        effectiveStatus: effectiveMembershipStatus(memberships[0]),
         startDate: memberships[0].startDate, endDate: memberships[0].endDate,
         planName: memberships[0].plan.name,
       }
@@ -207,10 +223,10 @@ export async function membershipEligibility(
     }
   }
   const future = memberships.find(
-    (m) => (m.status === 'ACTIVE' || m.status === 'PENDING_PAYMENT')
+    (m) => (m.status === 'ACTIVE' || m.status === 'EXPIRED' || m.status === 'PENDING_PAYMENT')
       && m.startDate.getTime() > today.getTime(),
   );
-  if (future && future.status === 'ACTIVE') {
+  if (future && future.status !== 'PENDING_PAYMENT') {
     return {
       eligible: false, membership: null, member: publicMember, latestMembership: latest,
       code: 'MEMBERSHIP_NOT_STARTED', message: 'This membership has not started yet',
@@ -222,7 +238,9 @@ export async function membershipEligibility(
       code: 'MEMBERSHIP_NOT_PAID', message: 'This membership is waiting for payment',
     };
   }
-  if (memberships.some((m) => m.status === 'EXPIRED' || (m.status === 'ACTIVE' && m.endDate < today))) {
+  // منتهية فعليًا بالتاريخ بس — EXPIRED مخزنة بتواريخ سارية كانت
+  // هتتقبل فوق في فحص isMembershipActive ومش هتوصل هنا.
+  if (memberships.some((m) => effectiveMembershipStatus(m) === 'EXPIRED')) {
     return {
       eligible: false, membership: null, member: publicMember, latestMembership: latest,
       code: 'MEMBERSHIP_EXPIRED', message: 'This membership has expired',

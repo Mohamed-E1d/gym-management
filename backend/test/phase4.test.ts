@@ -265,6 +265,24 @@ describe('PT slots and booking', () => {
     expect(booked.status).toBe(201);
     expect(booked.body.data.trainerName).toBe('Coach One');
     expect(booked.body.data.availableToBook).toBe(3);
+    expect(booked.body.data.availableSessions).toBe(3);
+    expect(booked.body.data.remainingSessions).toBe(4);
+    expect(booked.body.data.upcomingBooked).toBe(1);
+
+    // الحجز ما بيخصمش من الـledger، لكن المتاح للعرض ينقص بالحجز القائم:
+    // باقة 4 وفيها حجز قائم ما تظهرش 4/4.
+    const pt = await intakeMember.agent.get('/api/v1/member/pt');
+    const enrollment = pt.body.data.find((e: { id: string }) => e.id === enrollmentId);
+    expect(enrollment.remainingSessions).toBe(4);
+    expect(enrollment.upcomingBooked).toBe(1);
+    expect(enrollment.availableSessions).toBe(3);
+    expect(enrollment.availableToBook).toBe(3);
+
+    const memberDashboard = await intakeMember.agent.get('/api/v1/member/dashboard');
+    expect(memberDashboard.body.data.remainingSessions).toBe(4);
+    expect(memberDashboard.body.data.upcomingBooked).toBe(1);
+    expect(memberDashboard.body.data.availableSessions).toBe(3);
+    expect(memberDashboard.body.data.ptEnrollment.availableSessions).toBe(3);
 
     const duplicate = await intakeMember.agent
       .post('/api/v1/member/pt/sessions')
@@ -407,8 +425,9 @@ describe('dashboard, reports, and day close', () => {
       .set('x-csrf-token', admin.csrf)
       .send({ qrToken: qr.body.qrToken });
     expect(autoScan.status).toBe(409);
+    expect(autoScan.body.error.code).toBe('ALREADY_CHECKED_IN');
     expect(['DUPLICATE_SCAN_TOO_SOON', 'CHECKOUT_CONFIRMATION_REQUIRED']).toContain(
-      autoScan.body.error.code,
+      autoScan.body.error.details.reason,
     );
     expect(autoScan.body.error.details.member.name).toBe('Intake Member');
     const explicitOut = await admin.agent
@@ -557,5 +576,145 @@ describe('review fixes', () => {
     expect(res.status).toBe(201);
     expect(new Date(res.body.data.startDate).getTime())
       .toBe(latest!.endDate.getTime() + DAY);
+  });
+});
+
+describe('attendance codes unified + effective membership status', () => {
+  it('re-scanning a member who is inside returns ALREADY_CHECKED_IN, not a generic code', async () => {
+    const member = await makeMember('rescan@test.local', 'ACTIVE');
+    const first = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken });
+    expect(first.status).toBe(201);
+
+    const rapid = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken });
+    expect(rapid.status).toBe(409);
+    expect(rapid.body.error.code).toBe('ALREADY_CHECKED_IN');
+    expect(rapid.body.error.message).toContain('already checked in');
+    expect(rapid.body.error.details.reason).toBe('DUPLICATE_SCAN_TOO_SOON');
+    expect(rapid.body.error.details.currentlyIn).toBe(true);
+    expect(rapid.body.error.details.member.name).toBe(member.name);
+
+    // بعد مهلة المنع نفس الكود الرئيسي، والسبب الفرعي تأكيد خروج
+    await prisma.attendance.updateMany({
+      where: { memberId: member.id, checkOutAt: null },
+      data: { checkInAt: new Date(Date.now() - 10 * 60_000) },
+    });
+    const later = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken });
+    expect(later.status).toBe(409);
+    expect(later.body.error.code).toBe('ALREADY_CHECKED_IN');
+    expect(later.body.error.details.reason).toBe('CHECKOUT_CONFIRMATION_REQUIRED');
+    expect(later.body.error.details.requiresConfirmation).toBe(true);
+
+    const out = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken, direction: 'CHECK_OUT', confirmCheckOut: true });
+    expect(out.body.action).toBe('CHECKED_OUT');
+  });
+
+  it('suspended member gets MEMBER_SUSPENDED in QR and manual paths, even while inside', async () => {
+    const member = await makeMember('suspended-inside@test.local', 'ACTIVE');
+    const first = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken, direction: 'CHECK_IN' });
+    expect(first.status).toBe(201);
+
+    const suspended = await admin.agent
+      .post(`/api/v1/admin/members/${member.id}/suspend`)
+      .set('x-csrf-token', admin.csrf)
+      .send({});
+    expect(suspended.status).toBe(200);
+
+    const scan = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken });
+    expect(scan.status).toBe(403);
+    expect(scan.body.error.code).toBe('MEMBER_SUSPENDED');
+    expect(scan.body.error.details.currentlyIn).toBe(true);
+    expect(scan.body.error.details.member.name).toBe(member.name);
+    // لسه جوه: المسحة المرفوضة ما خرّجتهوش
+    expect(await prisma.attendance.count({
+      where: { memberId: member.id, checkOutAt: null },
+    })).toBe(1);
+
+    const manual = await admin.agent
+      .post('/api/v1/admin/attendance/check-in')
+      .set('x-csrf-token', admin.csrf)
+      .send({ memberId: member.id });
+    expect(manual.status).toBe(403);
+    expect(manual.body.error.code).toBe('MEMBER_SUSPENDED');
+
+    // الخروج الصريح لسه مسموح عشان يقدر يمشي
+    const out = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken, direction: 'CHECK_OUT', confirmCheckOut: true });
+    expect(out.body.action).toBe('CHECKED_OUT');
+  });
+
+  it('stored EXPIRED with a future end date is effectively ACTIVE everywhere', async () => {
+    const member = await makeMember('stale-expired@test.local');
+    const today = cairoToday();
+    await prisma.membership.create({
+      data: {
+        memberId: member.id,
+        planId,
+        startDate: new Date(today.getTime() - 100 * DAY),
+        endDate: new Date(today.getTime() + 78 * DAY),
+        status: 'EXPIRED',
+        priceSnapshot: 500,
+      },
+    });
+
+    const list = await admin.agent.get('/api/v1/admin/members?q=stale-expired@test.local');
+    expect(list.body.data[0].currentMembership.status).toBe('EXPIRED');
+    expect(list.body.data[0].currentMembership.effectiveStatus).toBe('ACTIVE');
+
+    const detail = await admin.agent.get(`/api/v1/admin/members/${member.id}`);
+    expect(detail.body.data.memberships[0].effectiveStatus).toBe('ACTIVE');
+
+    // الأهلية بالتواريخ: الدخول يعدّي بدل MEMBERSHIP_EXPIRED
+    const scan = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken, direction: 'CHECK_IN' });
+    expect(scan.status).toBe(201);
+    expect(scan.body.action).toBe('CHECKED_IN');
+  });
+
+  it('stored ACTIVE past its end date is effectively EXPIRED', async () => {
+    const member = await makeMember('stale-active@test.local');
+    const today = cairoToday();
+    await prisma.membership.create({
+      data: {
+        memberId: member.id,
+        planId,
+        startDate: new Date(today.getTime() - 40 * DAY),
+        endDate: new Date(today.getTime() - 10 * DAY),
+        status: 'ACTIVE',
+        priceSnapshot: 500,
+      },
+    });
+
+    const list = await admin.agent.get('/api/v1/admin/members?q=stale-active@test.local');
+    expect(list.body.data[0].currentMembership.effectiveStatus).toBe('EXPIRED');
+
+    const scan = await admin.agent
+      .post('/api/v1/admin/attendance/scan')
+      .set('x-csrf-token', admin.csrf)
+      .send({ qrToken: member.qrToken, direction: 'CHECK_IN' });
+    expect(scan.status).toBe(409);
+    expect(scan.body.error.code).toBe('MEMBERSHIP_EXPIRED');
+    expect(scan.body.error.details.latestMembership.effectiveStatus).toBe('EXPIRED');
   });
 });

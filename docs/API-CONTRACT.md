@@ -97,7 +97,8 @@ No public registration endpoint. Accounts are created by admin (below).
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/admin/attendance` | History + currently-in-gym list |
-| POST | `/admin/attendance/check-in` | `409` if already checked in; `403/409` if membership invalid |
+| POST | `/admin/attendance/check-in` | Manual (dropdown) check-in. `409 ALREADY_CHECKED_IN` if already inside; `403 MEMBER_SUSPENDED` if the account is suspended (even if still inside); other `403/409` membership codes if invalid |
+| POST | `/admin/attendance/scan` | QR/code scan `{ qrToken, direction?: AUTO\|CHECK_IN\|CHECK_OUT, confirmCheckOut? }`. Same codes as manual check-in: re-scanning a member who is already inside without an explicit check-out returns `409 ALREADY_CHECKED_IN` with `error.details.reason` = `DUPLICATE_SCAN_TOO_SOON` (inside the debounce window) or `CHECKOUT_CONFIRMATION_REQUIRED`, plus `details.member`, `details.currentlyIn`, `details.requiresConfirmation` and `details.confirmWith`. A suspended member returns `403 MEMBER_SUSPENDED` (explicit `CHECK_OUT` still lets them leave). Unknown code: `404 QR_NOT_RECOGNIZED` |
 | POST | `/admin/attendance/:id/check-out` | Server timestamp |
 
 ### Money
@@ -137,11 +138,11 @@ No public registration endpoint. Accounts are created by admin (below).
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/member/dashboard` | Membership status, PT balance, next session |
+| GET | `/member/dashboard` | Membership (with `effectiveStatus`), PT balance summary (below), next session |
 | GET/PATCH | `/member/profile` | Limited editable fields |
 | GET | `/member/membership` | Current + history |
 | POST | `/member/membership/request` | Choose plan → `PENDING_PAYMENT` request |
-| GET | `/member/pt` | Current enrollment, remaining sessions, expiry |
+| GET | `/member/pt` | Enrollments with PT credit summary (below) and expiry |
 | GET | `/member/pt/trainers` · `/member/pt/trainers/:id` | Browse trainers and packages |
 | POST | `/member/pt/request` | Choose trainer+package → `PENDING_PAYMENT` (admin records payment) |
 | GET | `/member/pt/sessions` | Upcoming + history |
@@ -164,7 +165,32 @@ No public registration endpoint. Accounts are created by admin (below).
 `MEMBERSHIP_EXPIRED`, `MEMBERSHIP_NOT_PAID`, `PT_PACKAGE_EXPIRED`,
 `PT_NO_CREDIT`, `TRAINER_FULL`, `TRAINER_NOT_ACCEPTING`,
 `SESSION_CONFLICT`, `OUTSIDE_AVAILABILITY`, `ALREADY_CHECKED_IN`,
+`ALREADY_CHECKED_OUT`, `NOT_CHECKED_IN`, `QR_NOT_RECOGNIZED`,
+`MEMBER_SUSPENDED`, `NO_MEMBERSHIP`, `MEMBERSHIP_FROZEN`,
+`MEMBERSHIP_SUSPENDED`, `MEMBERSHIP_CANCELLED`, `MEMBERSHIP_NOT_STARTED`,
 `PAYMENT_TARGET_INVALID`, `RATE_LIMITED`.
+
+Attendance scan sub-reasons ride in `error.details.reason`
+(`DUPLICATE_SCAN_TOO_SOON`, `CHECKOUT_CONFIRMATION_REQUIRED`) under the
+main `ALREADY_CHECKED_IN` code, so clients key messages off the main code.
+
+**PT credit summary** (on `/member/pt`, `/member/dashboard`,
+`/admin/pt-enrollments[/:id]`, `/admin/members/:id` enrollments,
+`/trainer/clients[/:id]`, and booking/reschedule responses):
+`remainingSessions` is the ledger balance — booking does **not** deduct;
+deduction happens on completion or late-cancel/no-show. `upcomingBooked`
+counts future `BOOKED` sessions. `availableSessions` (alias
+`availableToBook`, same value) = `max(0, remainingSessions - upcomingBooked)`
+and is what displays should show as bookable, so a 4-session package with
+one upcoming booking reads 3 available, not 4/4.
+
+**Membership `effectiveStatus`**: membership payloads carry the stored
+`status` plus `effectiveStatus` derived from dates for `ACTIVE`/`EXPIRED`
+rows (dates win: stored `EXPIRED` with a future end date is effectively
+`ACTIVE`; stored `ACTIVE` past its end date is effectively `EXPIRED`;
+future start is `NOT_STARTED`). Explicit states (`PENDING_PAYMENT`,
+`FROZEN`, `SUSPENDED`, `CANCELLED`) are never overridden by dates.
+Clients should display `effectiveStatus`.
 
 ## 9. Phase 2 additions (not V1)
 Paymob checkout + webhook (idempotent), QR attendance token endpoint,

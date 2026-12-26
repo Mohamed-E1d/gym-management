@@ -1,6 +1,7 @@
 'use client';
 
 import type { Locale, useLocale } from '@/lib/i18n';
+import { formatDate } from '@/lib/format';
 
 export type Translate = ReturnType<typeof useLocale>['t'];
 
@@ -65,6 +66,42 @@ export function dataName(t: Translate, name: string | null | undefined): string 
     if (translated.every((word) => word !== null)) return translated.join(' ');
   }
   return trimmed;
+}
+
+// بيان دفعة جاي من الباك كنص جاهز (statement.label) وغالبًا إنجليزي زي
+// «Membership plan — Monthly» أو «PT package …»: نترجم العبارات المعروفة
+// وأسماء الخطط/الباقات في الوضع العربي، وأي تاريخ ISO جوه النص يتعرض
+// DD/MM/YYYY في اللغتين. الأسماء غير المعروفة (مكتوبة يدويًا) تفضل زي ما هي.
+const STATEMENT_PHRASES: [RegExp, string][] = [
+  [/\bmembership plan\b/gi, 'خطة اشتراك'],
+  [/\bpersonal training package\b/gi, 'باقة تدريب خاص'],
+  [/\bpt package\b/gi, 'باقة تدريب خاص'],
+  [/\bpersonal training\b/gi, 'تدريب خاص'],
+  [/\bmembership\b/gi, 'عضوية'],
+  [/\bpackage\b/gi, 'باقة'],
+  [/\bplan\b/gi, 'خطة'],
+  [/\bvalid until\b/gi, 'صالحة لحد'],
+  [/\bsessions\b/gi, 'حصص'],
+  [/\bsession\b/gi, 'حصة'],
+  [/\bwith\b/gi, 'مع'],
+];
+
+export function statementText(t: Translate, locale: Locale, label: string | null | undefined): string {
+  if (!label) return '';
+  // تواريخ ISO (2026-12-26 أو بوقت) جوه النص → DD/MM/YYYY
+  let text = label.replace(
+    /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g,
+    (iso) => formatDate(iso),
+  );
+  if (locale !== 'ar') return text;
+  for (const [pattern, ar] of STATEMENT_PHRASES) text = text.replace(pattern, ar);
+  // كلمات أسماء معروفة باقية (Monthly/Annual/…) تترجم من data.* لو موجودة
+  text = text.replace(/[A-Za-z][A-Za-z&-]*/g, (word) => {
+    if (word === 'PT' || word === 'EGP') return word;
+    const translated = t(`data.${slug(word)}`);
+    return translated === `data.${slug(word)}` ? word : translated;
+  });
+  return text;
 }
 
 // رسائل خطأ جاية من الـAPI بالإنجليزي: نترجم المعروف منها،

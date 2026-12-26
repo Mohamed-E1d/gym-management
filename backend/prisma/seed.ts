@@ -164,7 +164,12 @@ async function main() {
     const expired = i >= 12; // آخر 3 أعضاء اشتراكاتهم منتهية
     const expiringSoon = i === 4; // عضو بينتهي بعد 3 أيام — لتنبيهات التجديد
     const onInstallments = i === 5; // عضو بالتقسيط: دفع قسط واحد ولسه عليه مستحقات
-    let start = new Date(now.getTime() - (expired ? 100 : 10) * day);
+    // المنتهي لازم ينتهي في الماضي مهما كانت مدة خطته: البداية قبل
+    // مدة الخطة + 10 أيام (قبل كده Demo Member 15 خطته 180 يوم وبدأ
+    // من 100 يوم فانتهاؤه كان بعد 78 يوم وهو مخزن EXPIRED).
+    let start = new Date(
+      now.getTime() - (expired ? plan.durationDays + 10 : 10) * day,
+    );
     let end = new Date(start.getTime() + (plan.durationDays - 1) * day);
     if (expiringSoon) {
       end = new Date(now.getTime() + 3 * day);

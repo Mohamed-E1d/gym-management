@@ -2,7 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ListPage } from '@/components/list-page';
-import { formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { useLocale } from '@/lib/i18n';
 import { enumText, isolate, type Translate } from '@/components/display';
 
@@ -23,7 +23,13 @@ function detailsText(r: any, t: Translate): string {
     .map(([k, v]) => {
       const label = enumText(t, enumKey(k));
       const value =
-        typeof v === 'string' && /^[A-Z][A-Z_]*$/.test(v) ? enumText(t, v) : isolate(String(v));
+        typeof v === 'string' && /^[A-Z][A-Z_]*$/.test(v)
+          ? enumText(t, v)
+          : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)
+            ? formatDateTime(v)
+            : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+              ? formatDate(v)
+              : isolate(String(v));
       return `${label}: ${value}`;
     })
     .join(' · ');
