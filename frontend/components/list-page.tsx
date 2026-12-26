@@ -77,7 +77,7 @@ export function ListPage<T extends { id: string }>({
 
 export function KpiCard({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <Card>
+    <Card className="dash-kpi">
       <p className="text-sm font-semibold text-muted">{label}</p>
       <p className="mt-1 text-3xl font-extrabold tabular-nums"><bdi>{value}</bdi></p>
     </Card>

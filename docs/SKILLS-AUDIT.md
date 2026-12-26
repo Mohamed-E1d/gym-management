@@ -223,3 +223,8 @@ DD/MM/YYYY dates, removing the Test Verify One QA account.
 | `web_design_guidelines` | Counters and dates state the truth | PT showed 4 of 4 with a booking held; tables had English labels and mm/dd dates | Available/booked/used counter, translated statement labels, DD/MM/YYYY everywhere |
 | `security_best_practices` | QA account in production | Test Verify One with financial records | Purged via admin endpoint (anonymized, financial record kept); search returns total=0 |
 | `webapp_testing` | Verification actually run | — | Backend 62/62 tests on real PostgreSQL, frontend typecheck + build clean |
+
+## داشبورد داكنة بهوية الموكاب (2026-12-26)
+- `frontend_design` + `ui_ux_pro_max`: هوية mockups-dashboard (داكن #0B0D10، توهج برتقالي، كروت متدرجة، KPI بخط برتقالي) على كل صفحات الأدمن والعميل والمدرب الداخلية عبر نطاق `.dash` بيقلب توكنز الألوان، فالكروت والجداول والفورمات والديالوجات بتتلون معاها.
+- `accessibility`: نصوص فاتحة على داكن، فوكس برتقالي واضح على الحقول، وQR العضو فضل على أبيض عشان المسح.
+- `webapp_testing`: typecheck وبيلد ناجحين، والتحقق على اللايف بعد النشر.

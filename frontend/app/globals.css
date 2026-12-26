@@ -138,3 +138,58 @@ body {
 }
 @keyframes dot-pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
 .dot-pulse { animation: dot-pulse 1.4s ease-in-out infinite; }
+
+/* الداشبورد (أدمن/عميل/مدرب) بهوية الموكاب المعتمدة دايمًا:
+   داكن بتوهج برتقالي بدل الأبيض في أبيض، في كل الصفحات الداخلية.
+   التوكنز بتتقلب هنا بس، فكل الكروت والجداول والفورمات والديالوجات
+   اللي بتستخدمها بتتلون معاها من غير لمس كل صفحة. */
+.dash {
+  --background: #0b0d10;
+  --surface: #12161d;
+  --foreground: #f8fafc;
+  --muted: #94a3b8;
+  --border: #262d38;
+  --primary: #ff6b1a;
+  --primary-foreground: #16100b;
+  --primary-text: #ffb27a;
+  --success-text: #86efac;
+  --warning-text: #fde68a;
+  --danger-text: #fca5a5;
+  background: #0b0d10;
+  color: var(--foreground);
+  color-scheme: dark;
+}
+.dash-main {
+  background:
+    radial-gradient(700px 320px at 85% -80px, rgb(255 107 26 / .16), transparent 65%),
+    radial-gradient(600px 300px at 0% 110%, rgb(255 107 26 / .07), transparent 60%),
+    #0b0d10;
+  min-height: calc(100vh - 65px);
+}
+.dash h1 { font-size: 1.7rem; font-weight: 900; letter-spacing: -.01em; }
+.dash h2 { font-weight: 900; }
+.dash-card {
+  background: linear-gradient(160deg, #161c25, #12161d);
+  border-color: #262d38;
+  box-shadow: 0 14px 34px -22px rgb(0 0 0 / .8);
+}
+.dash-kpi { border-top: 3px solid var(--primary); }
+.dash-kpi p:last-child { font-size: 2rem; }
+.dash table thead tr { background: rgb(255 255 255 / .03); }
+.dash table tbody tr { transition: background .2s ease; }
+.dash table tbody tr:hover { background: rgb(255 107 26 / .06); }
+.dash input, .dash select, .dash textarea {
+  background: #0e1218;
+  border-color: #2a323e;
+  color: var(--foreground);
+}
+.dash input:focus, .dash select:focus, .dash textarea:focus {
+  border-color: var(--primary);
+  outline: 2px solid rgb(255 107 26 / .35);
+  outline-offset: 0;
+}
+.dash ::placeholder { color: #64748b; }
+.dash .bg-primary { background: linear-gradient(160deg, #ff8a3d, #ff6b1a); }
+.dash ::-webkit-scrollbar { width: 10px; height: 10px; }
+.dash ::-webkit-scrollbar-thumb { background: #2a323e; border-radius: 99px; }
+.dash ::-webkit-scrollbar-track { background: transparent; }

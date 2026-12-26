@@ -112,7 +112,7 @@ export function DashboardShell({ role, menu, children }: { role: CurrentUser['ro
     await api('/api/v1/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined);
     router.replace('/login');
   }
-  if (!user) return <main className="mx-auto max-w-4xl p-6"><LoadingState /></main>;
+  if (!user) return <main className="dash mx-auto min-h-screen max-w-4xl p-6"><LoadingState /></main>;
 
   const sidebar = (
     <div className="flex h-full flex-col overflow-y-auto bg-charcoal text-white">
@@ -122,7 +122,7 @@ export function DashboardShell({ role, menu, children }: { role: CurrentUser['ro
         <div className="absolute inset-0 bg-gradient-to-t from-[#171a21] to-transparent" aria-hidden />
       <Link href="/" className="relative flex min-h-11 items-center gap-2 px-5 pb-8 pt-6 font-extrabold tracking-wide">
         <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Dumbbell size={20} aria-hidden /></span>
-        <bdi dir="ltr">IRON HOUSE</bdi>
+        <bdi dir="ltr">IRON<span className="text-[#ff6b1a]">HOUSE</span></bdi>
       </Link>
       </div>
       <nav className="grid gap-1 px-3" aria-label={t('common.dashboard')}>
@@ -146,7 +146,7 @@ export function DashboardShell({ role, menu, children }: { role: CurrentUser['ro
   );
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
+    <div className="dash min-h-screen lg:grid lg:grid-cols-[260px_1fr]">
       <aside className="sticky top-0 hidden h-screen lg:block">{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
@@ -167,7 +167,7 @@ export function DashboardShell({ role, menu, children }: { role: CurrentUser['ro
             <ThemeToggle />
           </div>
         </header>
-        <main className="mx-auto max-w-6xl p-4 sm:p-6">{children}</main>
+        <main className="dash-main"><div className="mx-auto max-w-6xl p-4 sm:p-6">{children}</div></main>
       </div>
     </div>
   );
