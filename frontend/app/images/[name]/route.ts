@@ -1,10 +1,13 @@
 import { BOXING_JPG, CLASS_JPG, HERO_JPG, PT_JPG } from '@/lib/image-data';
+import { README_HOME_JPG, README_PT_JPG } from '@/lib/readme-screenshots';
 
 const IMAGES: Record<string, string> = {
   'hero.jpg': HERO_JPG,
   'class.jpg': CLASS_JPG,
   'boxing.jpg': BOXING_JPG,
   'pt.jpg': PT_JPG,
+  'readme-home.jpg': README_HOME_JPG,
+  'readme-pt.jpg': README_PT_JPG,
 };
 
 export function GET(_req: Request, { params }: { params: Promise<{ name: string }> }) {
