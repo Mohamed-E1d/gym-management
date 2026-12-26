@@ -1,12 +1,27 @@
+import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 
 // بيانات تجريبية (docs/PRD.md §8): أدمن + 3 مدربين + 15 عضو،
 // باقات 500/1300/2400، باقات PT ‏4/8/12، وحساب demo لكل دور.
-// كلمات المرور دي للعرض بس وموثقة في الـREADME — مش لبيانات حقيقية.
+// كلمات السر مش مكتوبة في الكود ولا الـREADME (الريبو عام): الأدمن
+// من ADMIN_PASSWORD وحسابات العرض (مدرب/عضو) من DEMO_PASSWORD،
+// ولازم يكونوا مختلفين. إعادة تشغيل الـseed بتلف كلمات سر حسابات
+// الـdemo دي وبتقفل جلساتها القديمة، فهي طريقة تدوير كلمة السر.
 const prisma = new PrismaClient();
 
-const DEMO_PASSWORD = 'Demo123!';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? '';
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? '';
+
+if (ADMIN_PASSWORD.length < 12 || DEMO_PASSWORD.length < 12) {
+  throw new Error(
+    'Set ADMIN_PASSWORD and DEMO_PASSWORD (12+ characters each) before seeding; ' +
+      'demo passwords are not stored in the repository.',
+  );
+}
+if (ADMIN_PASSWORD === DEMO_PASSWORD) {
+  throw new Error('ADMIN_PASSWORD must differ from DEMO_PASSWORD.');
+}
 
 async function upsertUser(
   name: string,
@@ -14,17 +29,24 @@ async function upsertUser(
   role: 'ADMIN' | 'TRAINER' | 'MEMBER',
   phone?: string,
 ) {
-  return prisma.user.upsert({
+  const passwordHash = await bcrypt.hash(
+    role === 'ADMIN' ? ADMIN_PASSWORD : DEMO_PASSWORD,
+    10,
+  );
+  const user = await prisma.user.upsert({
     where: { email },
-    update: {},
+    update: { passwordHash },
     create: {
       name,
       email,
       phone,
       role,
-      passwordHash: await bcrypt.hash(DEMO_PASSWORD, 10),
+      passwordHash,
     },
   });
+  // تدوير كلمة السر يقفل أي جلسة قديمة للحساب ده
+  await prisma.session.deleteMany({ where: { userId: user.id } });
+  return user;
 }
 
 async function main() {
@@ -287,8 +309,7 @@ async function main() {
     },
   });
 
-  console.log('Seed done. Demo accounts (password Demo123!):');
-  console.log('  admin@ironhouse.local / trainer@ironhouse.local / member@ironhouse.local');
+  console.log('Seed done. Demo accounts use ADMIN_PASSWORD / DEMO_PASSWORD from the environment.');
 }
 
 main()

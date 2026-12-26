@@ -175,7 +175,6 @@
     "accountSuspended": "This account is suspended. Talk to the front desk.",
     "rateLimited": "Too many attempts. Wait a bit and try again.",
     "forgotPassword": "Forgot password?",
-    "demoAccounts": "Demo accounts — password:",
     "forgotTitle": "Forgot password?",
     "forgotText": "Enter your account email and we'll ask the server to prepare a reset link. Note: the server only confirms it received the request — it doesn't confirm an email was actually sent.",
     "forgotSubmit": "Request a reset link",

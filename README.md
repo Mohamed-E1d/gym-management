@@ -28,15 +28,15 @@ without an active, fully paid membership.
 Requirements live in [`docs/`](docs/) — PRD, database design, API contract,
 design system, security & testing, roadmap. Changes go to the docs first.
 
-## Demo accounts
+## Demo access
 
-After seeding (demo data only, clearly labelled):
-
-| Role | Email | Password |
-|---|---|---|
-| Admin | `admin@ironhouse.local` | `Demo123!` |
-| Trainer | `trainer@ironhouse.local` | `Demo123!` |
-| Member | `member@ironhouse.local` | `Demo123!` |
+Demo access is available on request — no credentials are published in
+this repository. The seed creates one admin, trainer, and member demo
+account (plus extra demo trainers/members), but their passwords come
+from environment variables at seed time: `ADMIN_PASSWORD` for the
+admin and a different `DEMO_PASSWORD` for the trainer/member demo
+accounts (12+ characters each). Re-running the seed rotates those
+passwords and revokes the demo accounts' existing sessions.
 
 Seed data: 1 admin, 3 trainers, 15 members, plans 500 / 1,300 / 2,400 EGP
 plus a family plan, PT packages 4 / 8 / 12 sessions, active/expired/
@@ -56,10 +56,10 @@ docker compose up -d
 
 # 2) Backend — http://localhost:4000
 cd backend
-cp .env.example .env        # set DATABASE_URL
+cp .env.example .env        # set DATABASE_URL, ADMIN_PASSWORD, DEMO_PASSWORD
 npm install
 npx prisma migrate dev      # create the 20 tables + raw-SQL constraints
-npm run db:seed
+npm run db:seed             # reads ADMIN_PASSWORD / DEMO_PASSWORD from .env
 npm run dev
 
 # 3) Frontend — http://localhost:3000

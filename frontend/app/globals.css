@@ -168,7 +168,9 @@ body {
 }
 .dash h1 { font-size: 1.7rem; font-weight: 900; letter-spacing: -.01em; }
 .dash h2 { font-weight: 900; }
-.dash-card {
+/* الكارت الداكن للداشبورد بس؛ براها (لوجن/تسجيل/صفحات عامة) الكارت
+   بياخد bg-surface واللون الافتراضي، وإلا العنوان بيبقى غامق على غامق. */
+.dash .dash-card {
   background: linear-gradient(160deg, #161c25, #12161d);
   border-color: #262d38;
   box-shadow: 0 14px 34px -22px rgb(0 0 0 / .8);
